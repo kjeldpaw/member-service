@@ -16,6 +16,7 @@ import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.RequestScoped;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.jbosslog.JBossLog;
@@ -92,6 +93,9 @@ public class MemberServiceImpl implements MemberService {
     @WithTransaction
     @Override
     public Uni<Member> create(CreateMemberRequest request) {
+        if (!request.hasLogin()) {
+            return createWithoutLogin(request);
+        }
         return memberAccess.requireMayGiveRole(request.role())
                 .chain(() -> memberAccess.requireEditableClubs(request.clubIds()))
                 .chain(() -> findClubs(request.clubIds()))
@@ -107,6 +111,19 @@ public class MemberServiceImpl implements MemberService {
                 .map(member -> memberAccess.isAdmin() ? member.withRole(request.role()) : member);
     }
 
+    /**
+     * A Member without a login has no Keycloak user, so none is created and no setup email is sent. Nor do they have a
+     * Role, so asking for one above {@link Role#MEMBER} is refused. They get a fresh id and no link.
+     */
+    private Uni<Member> createWithoutLogin(CreateMemberRequest request) {
+        if (request.role() != Role.MEMBER) {
+            return Uni.createFrom().failure(new BadRequestException("A Member without an email has no login, so no Role"));
+        }
+        return memberAccess.requireEditableClubs(request.clubIds())
+                .chain(() -> findClubs(request.clubIds()))
+                .chain(clubs -> persist(UUID.randomUUID(), null, mapper.map(request), clubs));
+    }
+
     @WithTransaction
     @Override
     public Uni<Member> update(UUID id, UpdateMemberRequest request) {
@@ -116,10 +133,18 @@ public class MemberServiceImpl implements MemberService {
                 .map(mapper::map);
     }
 
+    /**
+     * A Member without a login has no Role, so changing it is refused.
+     */
     @WithSession
     @Override
     public Uni<Member> updateRole(UUID id, Role role) {
         return memberAccess.findForRoleChange(id)
+                .invoke(member -> {
+                    if (member.getKeycloakUserId() == null) {
+                        throw new NoLoginException(id);
+                    }
+                })
                 .call(member -> registerService.assignRole(member.getKeycloakUserId().toString(), role))
                 .chain(repository::fetchDetails)
                 .map(member -> mapper.map(member).withRole(role));
@@ -209,12 +234,19 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * Stores a new Member linked to the Keycloak user, with the user's id as their own id. Flushes it, so a Member
+     * Stores a new Member linked to the Keycloak user, with the user's id as their own id.
+     */
+    private Uni<Member> persist(UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
+        return persist(keycloakUserId, keycloakUserId, entity, clubs);
+    }
+
+    /**
+     * Stores a new Member with the id, linked to the Keycloak user, or to none when null. Flushes it, so a Member
      * stored meanwhile with the same id, login or email fails here, inside the caller's chain, as an
      * {@link AlreadyExistsException}, and not at commit.
      */
-    private Uni<Member> persist(UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
-        entity.setId(keycloakUserId);
+    private Uni<Member> persist(UUID id, UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
+        entity.setId(id);
         entity.setKeycloakUserId(keycloakUserId);
         entity.setClubs(clubs);
         return repository.persistAndFlush(entity)

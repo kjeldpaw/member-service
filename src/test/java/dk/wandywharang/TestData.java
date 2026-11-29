@@ -69,7 +69,7 @@ public final class TestData {
                 .lastName("Lee")
                 .address(new Address("Main Street 1", "Aarhus", "8000"))
                 .phone(Optional.empty())
-                .email("kim@example.com")
+                .email(Optional.of("kim@example.com"))
                 .dateOfBirth(Optional.empty())
                 .clubs(List.of(new Club(UUID.randomUUID(), "Taekwondo Club", null)))
                 .graduation(Optional.empty())

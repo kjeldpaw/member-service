@@ -18,7 +18,7 @@ public record Member(@NotEmpty UUID id,
                      @NotEmpty String lastName,
                      @NotNull Address address,
                      Optional<String> phone,
-                     @NotNull @Email String email,
+                     Optional<@Email String> email,
                      Optional<LocalDate> dateOfBirth,
                      @NotNull List<Club> clubs,
                      Optional<Graduation> graduation,
@@ -26,9 +26,13 @@ public record Member(@NotEmpty UUID id,
                      @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Role> role) {
 
     /**
-     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}.
+     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}. A Member
+     * without a login has no email.
      */
     public Member {
+        if (email == null) {
+            email = Optional.empty();
+        }
         if (role == null) {
             role = Optional.empty();
         }

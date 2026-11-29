@@ -30,6 +30,17 @@ public final class MemberRequests {
                 "clubIds", Set.of(clubIds));
     }
 
+    /**
+     * A Member without a login: no email.
+     */
+    public static Map<String, Object> memberBodyWithoutEmail(UUID... clubIds) {
+        return Map.of(
+                "firstName", "Kim",
+                "lastName", "Lee",
+                "address", Map.of("street", "Main Street 1", "city", "Aarhus", "zipCode", "8000"),
+                "clubIds", Set.of(clubIds));
+    }
+
     public static Map<String, Object> updateBody(String firstName, String email) {
         return Map.of(
                 "firstName", firstName,

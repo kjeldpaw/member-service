@@ -459,4 +459,9 @@
                              constraintName="members_keycloak_user_id_key"/>
     </changeSet>
 
+    <!-- A Member without a login has no email (ADR 0004). The unique index on lower(email) allows many of them. -->
+    <changeSet id="1.6.0-optional-email" author="kjeldpaw">
+        <dropNotNullConstraint tableName="members" columnName="email" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
 </databaseChangeLog>
