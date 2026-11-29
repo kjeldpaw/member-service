@@ -166,7 +166,7 @@ public class MemberAccess {
      */
     public Uni<MemberEntity> profile() {
         final var name = securityIdentity.getPrincipal().getName();
-        return repository.findById(UUID.fromString(name))
+        return repository.findByKeycloakUserId(UUID.fromString(name))
                 .onItem().ifNull().failWith(() -> new NotFoundException(String.format("Profile with id = %s not found", name)));
     }
 

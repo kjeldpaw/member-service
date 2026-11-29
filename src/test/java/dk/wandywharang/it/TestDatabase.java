@@ -70,6 +70,32 @@ public final class TestDatabase {
         return id;
     }
 
+    /**
+     * Inserts a new Member with a random id, linked to the Keycloak user with the given id, as for a Member who got
+     * their login after they were registered.
+     *
+     * @return the new Member's id, which is not their login
+     */
+    public static UUID insertMemberWithLogin(DataSource dataSource, UUID login, String email, Set<UUID> clubIds)
+            throws SQLException {
+        final var id = UUID.randomUUID();
+        insertMember(dataSource, id, login, "Kim", "Lee", email, clubIds);
+        return id;
+    }
+
+    /**
+     * Inserts a new Member with a random id and an email made from it, without a login, such as a child looked after
+     * by their Guardians.
+     *
+     * @return the new Member's id
+     */
+    public static UUID insertMemberWithoutLogin(DataSource dataSource, String firstName, String lastName,
+                                                Set<UUID> clubIds) throws SQLException {
+        final var id = UUID.randomUUID();
+        insertMember(dataSource, id, null, firstName, lastName, emailOf(id), clubIds);
+        return id;
+    }
+
     public static void setDateOfBirth(DataSource dataSource, UUID memberId, LocalDate dateOfBirth) throws SQLException {
         try (var connection = dataSource.getConnection();
              var statement = connection.prepareStatement("UPDATE members SET date_of_birth = ? WHERE id = ?")) {
@@ -88,18 +114,24 @@ public final class TestDatabase {
 
     /**
      * Inserts the Member unless a Member with that id exists, and links them to the given Clubs unless already
-     * linked.
+     * linked. Their login is their id, as for every Member registered before ADR 0004.
      */
     public static void ensureMember(DataSource dataSource, UUID id, String firstName, String lastName, String email,
                                     Set<UUID> clubIds) throws SQLException {
+        insertMember(dataSource, id, id, firstName, lastName, email, clubIds);
+    }
+
+    private static void insertMember(DataSource dataSource, UUID id, UUID login, String firstName, String lastName,
+                                     String email, Set<UUID> clubIds) throws SQLException {
         try (var connection = dataSource.getConnection()) {
             try (var statement = connection.prepareStatement(
-                    "INSERT INTO members (id, first_name, last_name, email) VALUES (?, ?, ?, ?) "
+                    "INSERT INTO members (id, keycloak_user_id, first_name, last_name, email) VALUES (?, ?, ?, ?, ?) "
                             + "ON CONFLICT (id) DO NOTHING")) {
                 statement.setObject(1, id);
-                statement.setString(2, firstName);
-                statement.setString(3, lastName);
-                statement.setString(4, email);
+                statement.setObject(2, login);
+                statement.setString(3, firstName);
+                statement.setString(4, lastName);
+                statement.setString(5, email);
                 statement.executeUpdate();
             }
             for (final var clubId : clubIds) {

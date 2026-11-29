@@ -446,4 +446,17 @@
         </insert>
     </changeSet>
 
+    <!-- A Member's login is linked to them separately from their id (ADR 0004): the id of their Keycloak user, or
+         null for a Member without a login. Every Member so far has a login whose id is their own id. -->
+    <changeSet id="1.6.0-keycloak-user-id" author="kjeldpaw">
+        <addColumn tableName="members">
+            <column name="keycloak_user_id" type="uuid"/>
+        </addColumn>
+        <update tableName="members">
+            <column name="keycloak_user_id" valueComputed="id"/>
+        </update>
+        <addUniqueConstraint tableName="members" columnNames="keycloak_user_id"
+                             constraintName="members_keycloak_user_id_key"/>
+    </changeSet>
+
 </databaseChangeLog>

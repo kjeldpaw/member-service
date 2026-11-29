@@ -40,6 +40,13 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
+     * The Member who logs in as the Keycloak user, or null if there is none.
+     */
+    public Uni<MemberEntity> findByKeycloakUserId(UUID keycloakUserId) {
+        return find("keycloakUserId", keycloakUserId).firstResult();
+    }
+
+    /**
      * A Member with the email, ignoring case, as Keycloak does, or null if there is none.
      */
     public Uni<MemberEntity> findByEmail(String email) {

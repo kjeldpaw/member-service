@@ -9,9 +9,14 @@ import org.hibernate.exception.ConstraintViolationException;
  */
 final class MemberConstraints {
     /**
-     * The primary key of members: one Member per Keycloak user.
+     * The primary key of members.
      */
     static final String PRIMARY_KEY = "members_pkey";
+
+    /**
+     * The unique constraint on the Keycloak user id: one Member per login.
+     */
+    static final String KEYCLOAK_USER_ID = "members_keycloak_user_id_key";
 
     /**
      * The unique index on lower(email): one Member per email, ignoring case, as Keycloak does.
@@ -30,6 +35,7 @@ final class MemberConstraints {
             if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
                 return switch (violation.getConstraintName()) {
                     case PRIMARY_KEY -> new AlreadyExistsException(member.getId());
+                    case KEYCLOAK_USER_ID -> new AlreadyExistsException(member.getKeycloakUserId());
                     case EMAIL -> new AlreadyExistsException(member.getEmail());
                     default -> failure;
                 };

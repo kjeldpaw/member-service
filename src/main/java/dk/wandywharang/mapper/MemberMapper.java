@@ -39,10 +39,12 @@ public interface MemberMapper {
     MemberEntity map(UpdateProfileRequest request, @MappingTarget MemberEntity entity);
 
     /**
-     * A request never sets the id, which comes from Keycloak, or the relations, which the service resolves.
+     * A request never sets the id or the login, which come from Keycloak, or the relations, which the service
+     * resolves.
      */
     @Retention(RetentionPolicy.CLASS)
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "keycloakUserId", ignore = true)
     @Mapping(target = "clubs", ignore = true)
     @Mapping(target = "graduation", ignore = true)
     @Mapping(target = "references", ignore = true)

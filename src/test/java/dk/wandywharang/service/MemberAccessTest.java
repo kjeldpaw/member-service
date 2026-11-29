@@ -55,8 +55,11 @@ class MemberAccessTest {
         otherClubMember = TestData.member(TestData.club());
 
         lenient().when(repository.findById(any(UUID.class))).thenReturn(Uni.createFrom().nullItem());
+        lenient().when(repository.findByKeycloakUserId(any(UUID.class))).thenReturn(Uni.createFrom().nullItem());
         for (final var member : Set.of(user, sameClubMember, otherClubMember)) {
             lenient().when(repository.findById(member.getId())).thenReturn(Uni.createFrom().item(member));
+            lenient().when(repository.findByKeycloakUserId(member.getKeycloakUserId()))
+                    .thenReturn(Uni.createFrom().item(member));
         }
         final Principal principal = () -> user.getId().toString();
         lenient().when(securityIdentity.getPrincipal()).thenReturn(principal);

@@ -32,6 +32,8 @@ public final class TestData {
     public static MemberEntity member(ClubEntity club) {
         final var member = new MemberEntity();
         member.setId(UUID.randomUUID());
+        // Linked to a Keycloak user with the same id, as every Member registered before ADR 0004 is
+        member.setKeycloakUserId(member.getId());
         member.setFirstName("Kim");
         member.setLastName("Lee");
         member.setEmail("kim@example.com");

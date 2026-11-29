@@ -67,23 +67,24 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * The caller already has a Keycloak user, so none is created and no setup email is sent.
+     * The caller already has a Keycloak user, so none is created and no setup email is sent. The new Member is linked
+     * to that user, and gets its id as their own id too.
      */
     @WithTransaction
     @Override
     public Uni<Member> createProfile(CreateProfileRequest request) {
         return memberAccess.caller()
                 // Concurrent creates can all pass these checks; the database constraints are the backstop, see persist.
-                .call(caller -> repository.findById(caller.id())
-                        .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(caller.id())))
+                .call(caller -> repository.findByKeycloakUserId(caller.keycloakUserId())
+                        .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(caller.keycloakUserId())))
                 .call(caller -> repository.findByEmail(caller.email())
                         .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(caller.email())))
                 .chain(caller -> findClubs(request.clubIds())
-                        .chain(clubs -> persist(caller.id(), mapper.map(request, caller.email()), clubs)));
+                        .chain(clubs -> persist(caller.keycloakUserId(), mapper.map(request, caller.email()), clubs)));
     }
 
     /**
-     * Creates the Keycloak user first, so its id can be used as the member id. If persisting the member fails, the
+     * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. If persisting the member fails, the
      * Keycloak user is removed again on a best-effort basis, so the persist failure is what the caller sees. The setup
      * email is only sent once the member is stored. The Role and the Clubs are checked and found before anything is
      * created, so a forbidden request or an unknown Club never reaches Keycloak. A Role above {@link Role#MEMBER} is
@@ -205,11 +206,13 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * Flushes the new Member, so a Member stored meanwhile with the same id or email fails here, inside the caller's
-     * chain, as an {@link AlreadyExistsException}, and not at commit.
+     * Stores a new Member linked to the Keycloak user, with the user's id as their own id. Flushes it, so a Member
+     * stored meanwhile with the same id, login or email fails here, inside the caller's chain, as an
+     * {@link AlreadyExistsException}, and not at commit.
      */
-    private Uni<Member> persist(UUID id, MemberEntity entity, Set<ClubEntity> clubs) {
-        entity.setId(id);
+    private Uni<Member> persist(UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
+        entity.setId(keycloakUserId);
+        entity.setKeycloakUserId(keycloakUserId);
         entity.setClubs(clubs);
         return repository.persistAndFlush(entity)
                 .onFailure().transform(failure -> MemberConstraints.translateViolationOrPassThrough(failure, entity))
