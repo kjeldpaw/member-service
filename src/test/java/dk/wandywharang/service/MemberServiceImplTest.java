@@ -12,6 +12,7 @@ import dk.wandywharang.mapper.MemberMapper;
 import dk.wandywharang.repository.ClubRepository;
 import dk.wandywharang.repository.MemberRepository;
 import io.smallrye.mutiny.Uni;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -28,6 +29,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -75,12 +78,16 @@ class MemberServiceImplTest {
     }
 
     private static CreateMemberRequest createRequest(Set<UUID> clubIds, Role role) {
+        return createRequest(clubIds, role, "kim@example.com");
+    }
+
+    private static CreateMemberRequest createRequest(Set<UUID> clubIds, Role role, String email) {
         return CreateMemberRequest.builder()
                 .firstName("Kim")
                 .lastName("Lee")
                 .address(new Address("Main Street 1", "Aarhus", "8000"))
                 .phone(Optional.empty())
-                .email("kim@example.com")
+                .email(email)
                 .dateOfBirth(Optional.empty())
                 .clubIds(clubIds)
                 .role(role)
@@ -361,5 +368,41 @@ class MemberServiceImplTest {
 
         assertThrows(ForbiddenException.class, () -> service.updateRole(id, Role.ADMIN).await().indefinitely());
         verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void roleChangeOfAMemberWithoutALoginIsRefusedAndNeverReachesKeycloak() {
+        final var entity = TestData.member(club);
+        entity.setKeycloakUserId(null);
+        when(memberAccess.findForRoleChange(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+
+        assertThrows(NoLoginException.class, () -> service.updateRole(entity.getId(), Role.INSTRUCTOR).await().indefinitely());
+        verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void createWithoutEmailStoresAMemberWithoutALoginAndNeverReachesKeycloak() {
+        final var entity = new MemberEntity();
+        final var request = createRequest(Set.of(club.getId()), null, null);
+        when(memberAccess.requireEditableClubs(Set.of(club.getId()))).thenReturn(Uni.createFrom().voidItem());
+        when(clubRepository.findByIds(Set.of(club.getId()))).thenReturn(Uni.createFrom().item(Set.of(club)));
+        when(mapper.map(request)).thenReturn(entity);
+        when(repository.persistAndFlush(any(MemberEntity.class))).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
+
+        final var result = service.create(request).await().indefinitely();
+
+        assertSame(dto, result);
+        assertNotNull(entity.getId());
+        assertNull(entity.getKeycloakUserId());
+        assertEquals(Set.of(club), entity.getClubs());
+        verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void createWithoutEmailWithARoleAboveMemberIsRefusedAndStoresNothing() {
+        final var request = createRequest(Set.of(club.getId()), Role.INSTRUCTOR, null);
+
+        assertThrows(BadRequestException.class, () -> service.create(request).await().indefinitely());
+        verifyNoInteractions(registerService, repository);
     }
 }

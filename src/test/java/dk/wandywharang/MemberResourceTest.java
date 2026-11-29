@@ -88,7 +88,7 @@ class MemberResourceTest {
                 .then().statusCode(200)
                 .body("$", hasSize(1))
                 .body("[0].id", equalTo(member.id().toString()))
-                .body("[0].email", equalTo(member.email()));
+                .body("[0].email", equalTo(member.email().orElseThrow()));
     }
 
     @Test

@@ -55,6 +55,15 @@ public final class KeycloakTestSupport {
     }
 
     /**
+     * How many users the realm that Members are registered in holds, so a test can tell that none was created.
+     */
+    public static int userCount() {
+        final var realm = ConfigProvider.getConfig().getValue("member-service.keycloak.realm", String.class);
+        final var keycloak = Arc.container().instance(Keycloak.class).get();
+        return keycloak.realm(realm).users().count();
+    }
+
+    /**
      * Creates a user who can log in at once with the password and has the realm role, through the application's
      * admin client, so a test can act as a person without a Member record.
      */

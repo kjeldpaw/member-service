@@ -32,7 +32,9 @@ public class MemberEntity {
     @Embedded
     private EmbeddedAddress address;
     private String phone;
-    @Column(nullable = false)
+    /**
+     * The email the Member logs in with, or null for a Member without a login.
+     */
     private String email;
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;

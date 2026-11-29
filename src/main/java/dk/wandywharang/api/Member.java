@@ -18,7 +18,7 @@ public record Member(@NotEmpty UUID id,
                      @NotEmpty String lastName,
                      @NotNull Address address,
                      Optional<String> phone,
-                     @NotNull @Email String email,
+                     Optional<@Email String> email,
                      Optional<LocalDate> dateOfBirth,
                      @NotNull List<Club> clubs,
                      Optional<Graduation> graduation,
@@ -28,11 +28,14 @@ public record Member(@NotEmpty UUID id,
                      @JsonInclude(JsonInclude.Include.NON_NULL) List<LookedAfterMember> lookedAfter) {
 
     /**
-     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}. Only
-     * the caller's own Profile lists the Members they look after, so that is left out unless the service adds it with
-     * {@link #withLookedAfter}.
+     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}. A Member
+     * without a login has no email. Only the caller's own Profile lists the Members they look after, so that is left
+     * out unless the service adds it with {@link #withLookedAfter}.
      */
     public Member {
+        if (email == null) {
+            email = Optional.empty();
+        }
         if (role == null) {
             role = Optional.empty();
         }
