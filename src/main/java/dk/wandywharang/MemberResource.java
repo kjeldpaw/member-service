@@ -100,6 +100,19 @@ public class MemberResource {
     }
 
     /**
+     * Gives a Member without a login their own login with the request's email, and sends them the setup email. Open to
+     * those who may edit the Member. 409 if the Member already has a login or another Member has the email.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/login")
+    public Uni<Member> giveLogin(@PathParam("id") UUID id, @Valid @NotNull GiveLoginRequest request) {
+        return memberService.giveLogin(id, request.email());
+    }
+
+    /**
      * Makes the Member with the request's email a Guardian of this Member. Only an Instructor of the Member's Clubs, or
      * an Admin, may do this. 404 if the Member is outside their Clubs or no Member has the email.
      */

@@ -61,7 +61,8 @@ class MemberServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService);
+        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
+                new MemberLogins(repository, registerService));
         club = TestData.club();
         dto = TestData.member();
         lenient().when(repository.fetchDetails(any())).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
@@ -184,6 +185,61 @@ class MemberServiceImplTest {
         assertThrows(IllegalStateException.class, () -> service.create(request).await().indefinitely());
         verify(registerService).unregister(userId);
         verify(registerService, never()).sendSetupEmail(anyString());
+    }
+
+    /**
+     * Stubs giving a login to a Member without one, up to storing the link.
+     */
+    private MemberEntity stubGiveLogin(String email, String userId) {
+        final var member = TestData.member(club);
+        member.setKeycloakUserId(null);
+        member.setEmail(null);
+        when(memberAccess.findEditable(member.getId())).thenReturn(Uni.createFrom().item(member));
+        when(repository.findByEmail(email)).thenReturn(Uni.createFrom().nullItem());
+        when(registerService.register(email, member.getFirstName(), member.getLastName())).thenReturn(Uni.createFrom().item(userId));
+        lenient().when(registerService.unregister(userId)).thenReturn(Uni.createFrom().voidItem());
+        return member;
+    }
+
+    @Test
+    void giveLoginRemovesKeycloakUserWhenStoringTheLinkFails() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().failure(new IllegalStateException("Database down")));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.giveLogin(member.getId(), "kim@example.com").await().indefinitely());
+        verify(registerService).unregister(userId);
+        verify(registerService, never()).sendSetupEmail(anyString());
+    }
+
+    @Test
+    void giveLoginIsAConflictAndRemovesKeycloakUserWhenAnotherMemberMeanwhileGotTheEmail() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().failure(
+                new ConstraintViolationException("duplicate key", new SQLException("duplicate key", "23505"),
+                        MemberConstraints.EMAIL)));
+
+        final var failure = assertThrows(AlreadyExistsException.class,
+                () -> service.giveLogin(member.getId(), "kim@example.com").await().indefinitely());
+        assertEquals("A person with email kim@example.com already exists", failure.getMessage());
+        verify(registerService).unregister(userId);
+    }
+
+    @Test
+    void giveLoginLinksTheMemberAndSendsTheSetupEmail() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().voidItem());
+
+        service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
+
+        assertEquals(UUID.fromString(userId), member.getKeycloakUserId());
+        assertEquals("kim@example.com", member.getEmail());
+        verify(registerService).sendSetupEmail(userId);
+        verify(registerService, never()).unregister(anyString());
     }
 
     @Test

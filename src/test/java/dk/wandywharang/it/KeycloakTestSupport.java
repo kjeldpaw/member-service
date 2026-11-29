@@ -94,6 +94,24 @@ public final class KeycloakTestSupport {
     }
 
     /**
+     * Sets the password of the user with exactly this email, as the user would through the setup email, so a test can
+     * log in as someone who was given a login.
+     */
+    public static void setPassword(String email, String password) {
+        final var realm = keycloak().realm(ConfigProvider.getConfig().getValue("member-service.keycloak.realm", String.class));
+        final var user = realm.users().searchByEmail(email, true).getFirst();
+        final var credential = new CredentialRepresentation();
+        credential.setType(CredentialRepresentation.PASSWORD);
+        credential.setValue(password);
+        credential.setTemporary(false);
+        final var resource = realm.users().get(user.getId());
+        resource.resetPassword(credential);
+        user.setRequiredActions(List.of());
+        user.setEmailVerified(true);
+        resource.update(user);
+    }
+
+    /**
      * The names of the user's effective realm roles, as Keycloak holds them.
      */
     public static Set<String> realmRolesOf(UUID userId) {

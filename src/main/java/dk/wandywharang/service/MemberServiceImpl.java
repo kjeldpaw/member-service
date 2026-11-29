@@ -34,6 +34,7 @@ public class MemberServiceImpl implements MemberService {
     private final MemberRepository repository;
     private final ClubRepository clubRepository;
     private final RegisterService registerService;
+    private final MemberLogins logins;
 
     @WithSession
     @Override
@@ -199,6 +200,15 @@ public class MemberServiceImpl implements MemberService {
                 .chain(member -> member.getKeycloakUserId() == null
                         ? Uni.createFrom().voidItem()
                         : registerService.unregister(member.getKeycloakUserId().toString()));
+    }
+
+    @WithTransaction
+    @Override
+    public Uni<Member> giveLogin(UUID id, String email) {
+        return memberAccess.findEditable(id)
+                .chain(member -> logins.give(member, email))
+                .chain(repository::fetchDetails)
+                .chain(this::mapWithRoleForAdmin);
     }
 
     /**

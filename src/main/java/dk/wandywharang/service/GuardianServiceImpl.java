@@ -21,6 +21,7 @@ public class GuardianServiceImpl implements GuardianService {
     private final MemberAccess memberAccess;
     private final MemberMapper mapper;
     private final MemberRepository repository;
+    private final MemberLogins logins;
 
     /**
      * The Member is found before the Guardian, so a Member the current user may not see is not found whatever the
@@ -66,6 +67,15 @@ public class GuardianServiceImpl implements GuardianService {
     public Uni<Member> updateLookedAfter(UUID id, UpdateProfileRequest request) {
         return memberAccess.findLookedAfter(id)
                 .invoke(member -> mapper.map(request, member))
+                .chain(repository::fetchDetails)
+                .map(mapper::map);
+    }
+
+    @WithTransaction
+    @Override
+    public Uni<Member> giveLogin(UUID id, String email) {
+        return memberAccess.findLookedAfter(id)
+                .chain(member -> logins.give(member, email))
                 .chain(repository::fetchDetails)
                 .map(mapper::map);
     }

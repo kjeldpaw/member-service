@@ -34,4 +34,10 @@ public interface GuardianService {
      * the Clubs. Not found for anyone but their Guardians.
      */
     Uni<Member> updateLookedAfter(UUID id, UpdateProfileRequest request);
+
+    /**
+     * Gives a Member the logged-in person looks after their own login with the email, as an Instructor or Admin can.
+     * They stay the Member's Guardian. Not found for anyone but the Member's Guardians.
+     */
+    Uni<Member> giveLogin(UUID id, String email);
 }

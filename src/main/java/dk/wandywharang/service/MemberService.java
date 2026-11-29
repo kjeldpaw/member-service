@@ -66,4 +66,10 @@ public interface MemberService {
      * is not an error.
      */
     Uni<Void> delete(UUID id);
+
+    /**
+     * Gives a Member without a login their own login with the email, which makes them a Plain Member. Open to those who
+     * may edit the Member. A conflict if the Member already has a login or another Member has the email.
+     */
+    Uni<Member> giveLogin(UUID id, String email);
 }
