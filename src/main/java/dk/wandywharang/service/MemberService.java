@@ -21,7 +21,7 @@ public interface MemberService {
     Uni<Member> findById(UUID id);
 
     /**
-     * The logged-in person's own Member record, their Profile.
+     * The logged-in person's own Member record, their Profile, with the Members they look after as Guardian.
      */
     Uni<Member> findProfile();
 

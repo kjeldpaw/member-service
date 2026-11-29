@@ -2,6 +2,7 @@ package dk.wandywharang;
 
 import dk.wandywharang.api.*;
 import dk.wandywharang.service.GraduationService;
+import dk.wandywharang.service.GuardianService;
 import dk.wandywharang.service.MemberService;
 import dk.wandywharang.service.ReferenceService;
 import io.smallrye.mutiny.Uni;
@@ -24,6 +25,7 @@ public class MemberResource {
     private final MemberService memberService;
     private final ReferenceService referenceService;
     private final GraduationService graduationService;
+    private final GuardianService guardianService;
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -95,6 +97,31 @@ public class MemberResource {
     @Path("{id}")
     public Uni<Void> delete(@PathParam("id") UUID id) {
         return memberService.delete(id);
+    }
+
+    /**
+     * Makes the Member with the request's email a Guardian of this Member. Only an Instructor of the Member's Clubs, or
+     * an Admin, may do this. 404 if the Member is outside their Clubs or no Member has the email.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/guardians")
+    @ResponseStatus(201)
+    public Uni<Member> linkGuardian(@PathParam("id") UUID id, @Valid @NotNull LinkGuardianRequest request) {
+        return guardianService.link(id, request.email());
+    }
+
+    /**
+     * Ends the guardianship, if there is one. Only an Instructor of the Member's Clubs, or an Admin, may do this.
+     */
+    @DELETE
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/guardians/{guardianId}")
+    public Uni<Member> endGuardian(@PathParam("id") UUID id, @PathParam("guardianId") UUID guardianId) {
+        return guardianService.end(id, guardianId);
     }
 
     @POST

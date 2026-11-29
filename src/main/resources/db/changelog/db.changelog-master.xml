@@ -459,4 +459,30 @@
                              constraintName="members_keycloak_user_id_key"/>
     </changeSet>
 
+    <!-- Guardians: a Member (guardian_id) looks after another Member (member_id). Deleting either Member ends the
+         guardianship. A Member is never their own Guardian. -->
+    <changeSet id="1.6.0-guardians" author="kjeldpaw">
+        <createTable tableName="guardians">
+            <column name="member_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="guardian_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="guardians" columnNames="member_id, guardian_id" constraintName="pk_guardians"/>
+        <addForeignKeyConstraint baseTableName="guardians" baseColumnNames="member_id"
+                                 constraintName="fk_guardians_member"
+                                 referencedTableName="members" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="guardians" baseColumnNames="guardian_id"
+                                 constraintName="fk_guardians_guardian"
+                                 referencedTableName="members" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <createIndex tableName="guardians" indexName="guardians_guardian_id_idx">
+            <column name="guardian_id"/>
+        </createIndex>
+        <sql>ALTER TABLE guardians ADD CONSTRAINT guardians_not_self CHECK (member_id &lt;&gt; guardian_id)</sql>
+    </changeSet>
+
 </databaseChangeLog>

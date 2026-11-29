@@ -24,9 +24,10 @@ import java.util.function.Supplier;
  * Loads Members on behalf of the current user. Admins can see and edit all Members. Instructors can see and edit the
  * Members who share at least one Club with them. A plain Member (neither Admin nor Instructor) can see only their own
  * Member record, and edit none through {@code /api/v1/members}; they edit their own Profile through
- * {@code /api/v1/profile} instead. Only Admins see and change a Member's Role, and never their own. A user's Clubs
- * are the Clubs of their own Member record. A Member the user may not see is reported as not found, so its existence
- * is not revealed.
+ * {@code /api/v1/profile} instead. Only Admins see and change a Member's Role, and never their own. A Guardian sees
+ * and edits the Profiles of the Members they look after through {@code /api/v1/profile/looked-after}, and only
+ * Instructors of the Member's Clubs and Admins link and end Guardians. A user's Clubs are the Clubs of their own Member
+ * record. A Member the user may not see is reported as not found, so its existence is not revealed.
  */
 @RequestScoped
 @RequiredArgsConstructor
@@ -80,6 +81,29 @@ public class MemberAccess {
                     () -> new ForbiddenException(String.format("Member with id = %s shares no Club with you", id))));
             case PLAIN_MEMBER -> notAllowedToEdit();
         };
+    }
+
+    /**
+     * Loads a Member whose Guardians the current user may link and end: Admins any Member, Instructors the Members of
+     * their Clubs. A Member outside an Instructor's Clubs is not found, as for {@link #findVisible}.
+     */
+    public Uni<MemberEntity> findForGuardianChange(UUID id) {
+        return switch (level()) {
+            case ADMIN -> find(id);
+            case INSTRUCTOR -> find(id).chain(member -> requireSharedClub(member, () -> notFound(id)));
+            case PLAIN_MEMBER -> Uni.createFrom().failure(
+                    new ForbiddenException("Only Instructors and Admins may change a Member's Guardians"));
+        };
+    }
+
+    /**
+     * Loads a Member the current user looks after as their Guardian. Whatever their Role, anyone else's Member is not
+     * found.
+     */
+    public Uni<MemberEntity> findLookedAfter(UUID id) {
+        return profile()
+                .chain(profile -> repository.findLookedAfterBy(profile, id))
+                .onItem().ifNull().failWith(() -> notFound(id));
     }
 
     /**

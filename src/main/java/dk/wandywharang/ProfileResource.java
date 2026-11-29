@@ -3,6 +3,7 @@ package dk.wandywharang;
 import dk.wandywharang.api.CreateProfileRequest;
 import dk.wandywharang.api.Member;
 import dk.wandywharang.api.UpdateProfileRequest;
+import dk.wandywharang.service.GuardianService;
 import dk.wandywharang.service.MemberService;
 import io.smallrye.mutiny.Uni;
 import jakarta.annotation.security.RolesAllowed;
@@ -13,10 +14,13 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import lombok.RequiredArgsConstructor;
 import org.jboss.resteasy.reactive.ResponseStatus;
+
+import java.util.UUID;
 
 /**
  * The logged-in person's own Member record, their Profile, open to every role.
@@ -27,9 +31,10 @@ import org.jboss.resteasy.reactive.ResponseStatus;
 @RolesAllowed({"member", "admin", "instructor"})
 public class ProfileResource {
     private final MemberService memberService;
+    private final GuardianService guardianService;
 
     /**
-     * The caller's Profile, or 404 if they have no Member record.
+     * The caller's Profile, with the Members they look after as Guardian, or 404 if they have no Member record.
      */
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -57,5 +62,27 @@ public class ProfileResource {
     @ResponseStatus(201)
     public Uni<Member> create(@Valid CreateProfileRequest request) {
         return memberService.createProfile(request);
+    }
+
+    /**
+     * The Profile of a Member the caller looks after as Guardian. 404 for anyone but the Member's Guardians.
+     */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("looked-after/{id}")
+    public Uni<Member> getLookedAfter(@PathParam("id") UUID id) {
+        return guardianService.findLookedAfter(id);
+    }
+
+    /**
+     * Updates the Profile of a Member the caller looks after, as they update their own: not the email or Clubs. 404
+     * for anyone but the Member's Guardians.
+     */
+    @PUT
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("looked-after/{id}")
+    public Uni<Member> updateLookedAfter(@PathParam("id") UUID id, @Valid UpdateProfileRequest request) {
+        return guardianService.updateLookedAfter(id, request);
     }
 }

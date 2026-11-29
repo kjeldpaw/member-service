@@ -46,6 +46,14 @@ public class MemberEntity {
     private GraduationEntity graduation;
     @OneToMany(mappedBy = "member")
     private Set<ReferenceEntity> references;
+    /**
+     * The Members who look after this Member. Lazy, as each Guardian is a Member with Guardians of their own.
+     */
+    @ManyToMany
+    @JoinTable(name = "guardians",
+            joinColumns = @JoinColumn(name = "member_id"),
+            inverseJoinColumns = @JoinColumn(name = "guardian_id"))
+    private Set<MemberEntity> guardians = new HashSet<>();
 
     /**
      * The ids of the Clubs this Member belongs to.

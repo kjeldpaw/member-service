@@ -23,18 +23,31 @@ public record Member(@NotEmpty UUID id,
                      @NotNull List<Club> clubs,
                      Optional<Graduation> graduation,
                      Set<Reference> references,
-                     @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Role> role) {
+                     List<Guardian> guardians,
+                     @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Role> role,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) List<LookedAfterMember> lookedAfter) {
 
     /**
-     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}.
+     * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}. Only
+     * the caller's own Profile lists the Members they look after, so that is left out unless the service adds it with
+     * {@link #withLookedAfter}.
      */
     public Member {
         if (role == null) {
             role = Optional.empty();
         }
+        if (guardians == null) {
+            guardians = List.of();
+        }
     }
 
     public Member withRole(Role role) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references, Optional.of(role));
+        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
+                guardians, Optional.of(role), lookedAfter);
+    }
+
+    public Member withLookedAfter(List<LookedAfterMember> lookedAfter) {
+        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
+                guardians, role, lookedAfter);
     }
 }

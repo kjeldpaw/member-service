@@ -53,7 +53,9 @@ public class MemberServiceImpl implements MemberService {
     public Uni<Member> findProfile() {
         return memberAccess.profile()
                 .chain(repository::fetchDetails)
-                .map(mapper::map);
+                .chain(profile -> repository.findLookedAfterBy(profile)
+                        .map(lookedAfter -> mapper.map(profile)
+                                .withLookedAfter(lookedAfter.stream().map(mapper::mapLookedAfter).toList())));
     }
 
     @WithTransaction
