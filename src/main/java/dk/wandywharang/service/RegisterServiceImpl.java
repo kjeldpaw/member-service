@@ -1,6 +1,5 @@
 package dk.wandywharang.service;
 
-import dk.wandywharang.api.CreateMemberRequest;
 import dk.wandywharang.api.Role;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
@@ -45,11 +44,11 @@ public class RegisterServiceImpl implements RegisterService {
     }
 
     @Override
-    public Uni<String> register(CreateMemberRequest request) {
+    public Uni<String> register(String email, String firstName, String lastName) {
         return blocking(() -> {
-            try (final var response = users().create(build(request))) {
+            try (final var response = users().create(build(email, firstName, lastName))) {
                 if (response.getStatus() == 409) {
-                    throw new AlreadyExistsException(request.email());
+                    throw new AlreadyExistsException(email);
                 }
                 if (response.getStatus() != 201) {
                     throw new RegisterException(response.getStatus(), response.getStatusInfo().getReasonPhrase());
@@ -133,12 +132,12 @@ public class RegisterServiceImpl implements RegisterService {
         return keycloak.realm(realm).users();
     }
 
-    private UserRepresentation build(CreateMemberRequest request) {
+    private static UserRepresentation build(String email, String firstName, String lastName) {
         final var user = new UserRepresentation();
-        user.setUsername(request.email());
-        user.setEmail(request.email());
-        user.setFirstName(request.firstName());
-        user.setLastName(request.lastName());
+        user.setUsername(email);
+        user.setEmail(email);
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
         user.setEnabled(true);
         user.setEmailVerified(false);
         return user;

@@ -19,6 +19,12 @@ import java.util.stream.Collectors;
 public class MemberEntity {
     @Id
     private UUID id;
+    /**
+     * The id of the Keycloak user this Member logs in as, or null for a Member without a login. Not their id: see
+     * ADR 0004.
+     */
+    @Column(name = "keycloak_user_id")
+    private UUID keycloakUserId;
     @Column(name = "first_name", nullable = false)
     private String firstName;
     @Column(name = "last_name", nullable = false)
@@ -26,7 +32,9 @@ public class MemberEntity {
     @Embedded
     private EmbeddedAddress address;
     private String phone;
-    @Column(nullable = false)
+    /**
+     * The email the Member logs in with, or null for a Member without a login.
+     */
     private String email;
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
@@ -40,6 +48,21 @@ public class MemberEntity {
     private GraduationEntity graduation;
     @OneToMany(mappedBy = "member")
     private Set<ReferenceEntity> references;
+    /**
+     * The Members who look after this Member. Lazy, as each Guardian is a Member with Guardians of their own.
+     */
+    @ManyToMany
+    @JoinTable(name = "guardians",
+            joinColumns = @JoinColumn(name = "member_id"),
+            inverseJoinColumns = @JoinColumn(name = "guardian_id"))
+    private Set<MemberEntity> guardians = new HashSet<>();
+
+    /**
+     * Whether this Member has a login, a Keycloak user to log in as. A Member without one has no Role (ADR 0004).
+     */
+    public boolean hasLogin() {
+        return keycloakUserId != null;
+    }
 
     /**
      * The ids of the Clubs this Member belongs to.

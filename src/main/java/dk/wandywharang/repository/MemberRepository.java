@@ -40,6 +40,29 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
+     * The Member who logs in as the Keycloak user, or null if there is none.
+     */
+    public Uni<MemberEntity> findByKeycloakUserId(UUID keycloakUserId) {
+        return find("keycloakUserId", keycloakUserId).firstResult();
+    }
+
+    /**
+     * The Members the Guardian looks after, ordered by last name and then first name.
+     */
+    public Uni<List<MemberEntity>> findLookedAfterBy(MemberEntity guardian) {
+        return find("select m from MemberEntity m join m.guardians g where g.id = ?1",
+                Sort.by("m.lastName").and("m.firstName").and("m.id"), guardian.getId()).list();
+    }
+
+    /**
+     * The Member with the id if the Guardian looks after them, or null.
+     */
+    public Uni<MemberEntity> findLookedAfterBy(MemberEntity guardian, UUID id) {
+        return find("select m from MemberEntity m join m.guardians g where m.id = ?1 and g.id = ?2",
+                id, guardian.getId()).firstResult();
+    }
+
+    /**
      * A Member with the email, ignoring case, as Keycloak does, or null if there is none.
      */
     public Uni<MemberEntity> findByEmail(String email) {
@@ -88,13 +111,15 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
-     * Fetches the lazy associations needed to map a member: its references and the examiners of every graduation in
-     * its graduation history. The fetches run one after another, as a reactive session does not allow concurrent use.
+     * Fetches the lazy associations needed to map a member: its references, its Guardians and the examiners of every
+     * graduation in its graduation history. The fetches run one after another, as a reactive session does not allow
+     * concurrent use.
      */
     public Uni<MemberEntity> fetchDetails(MemberEntity member) {
         Uni<?> fetches = member.getReferences() == null
                 ? Uni.createFrom().voidItem()
                 : Mutiny.fetch(member.getReferences());
+        fetches = fetches.chain(() -> Mutiny.fetch(member.getGuardians()));
         for (final var graduation : member.graduationHistory()) {
             final var graduatedBy = graduation.getGraduatedBy();
             if (graduatedBy != null) {

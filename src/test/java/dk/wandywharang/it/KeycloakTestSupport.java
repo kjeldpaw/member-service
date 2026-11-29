@@ -55,6 +55,15 @@ public final class KeycloakTestSupport {
     }
 
     /**
+     * How many users the realm that Members are registered in holds, so a test can tell that none was created.
+     */
+    public static int userCount() {
+        final var realm = ConfigProvider.getConfig().getValue("member-service.keycloak.realm", String.class);
+        final var keycloak = Arc.container().instance(Keycloak.class).get();
+        return keycloak.realm(realm).users().count();
+    }
+
+    /**
      * Creates a user who can log in at once with the password and has the realm role, through the application's
      * admin client, so a test can act as a person without a Member record.
      */
@@ -82,6 +91,24 @@ public final class KeycloakTestSupport {
             final var realmLevel = realm.users().get(id).roles().realmLevel();
             realmLevel.add(realmLevel.listAvailable().stream().filter(available -> available.getName().equals(role)).toList());
         }
+    }
+
+    /**
+     * Sets the password of the user with exactly this email, as the user would through the setup email, so a test can
+     * log in as someone who was given a login.
+     */
+    public static void setPassword(String email, String password) {
+        final var realm = keycloak().realm(ConfigProvider.getConfig().getValue("member-service.keycloak.realm", String.class));
+        final var user = realm.users().searchByEmail(email, true).getFirst();
+        final var credential = new CredentialRepresentation();
+        credential.setType(CredentialRepresentation.PASSWORD);
+        credential.setValue(password);
+        credential.setTemporary(false);
+        final var resource = realm.users().get(user.getId());
+        resource.resetPassword(credential);
+        user.setRequiredActions(List.of());
+        user.setEmailVerified(true);
+        resource.update(user);
     }
 
     /**

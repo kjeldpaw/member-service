@@ -21,7 +21,7 @@ public interface MemberService {
     Uni<Member> findById(UUID id);
 
     /**
-     * The logged-in person's own Member record, their Profile.
+     * The logged-in person's own Member record, their Profile, with the Members they look after as Guardian.
      */
     Uni<Member> findProfile();
 
@@ -62,7 +62,14 @@ public interface MemberService {
     Uni<Member> removeClub(UUID id, UUID clubId);
 
     /**
-     * Deletes the Member and then their Keycloak user. A Keycloak user that is already gone is not an error.
+     * Deletes the Member and then the Keycloak user they are linked to, if any. A Keycloak user that is already gone
+     * is not an error.
      */
     Uni<Void> delete(UUID id);
+
+    /**
+     * Gives a Member without a login their own login with the email, which makes them a Plain Member. Open to those who
+     * may edit the Member. A conflict if the Member already has a login or another Member has the email.
+     */
+    Uni<Member> giveLogin(UUID id, String email);
 }

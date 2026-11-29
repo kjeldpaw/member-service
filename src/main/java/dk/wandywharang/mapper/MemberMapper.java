@@ -2,6 +2,8 @@ package dk.wandywharang.mapper;
 
 import dk.wandywharang.api.CreateMemberRequest;
 import dk.wandywharang.api.CreateProfileRequest;
+import dk.wandywharang.api.Guardian;
+import dk.wandywharang.api.LookedAfterMember;
 import dk.wandywharang.api.Member;
 import dk.wandywharang.api.UpdateMemberRequest;
 import dk.wandywharang.api.UpdateProfileRequest;
@@ -16,9 +18,16 @@ import java.lang.annotation.RetentionPolicy;
 @Mapper(componentModel = "cdi", uses = {AddressMapper.class, ClubMapper.class, ReferenceMapper.class, GraduationMapper.class, OptionalMapper.class})
 public interface MemberMapper {
 
-    // Keycloak holds the Role, so the service adds it, and only for Admins
+    // Keycloak holds the Role, so the service adds it, and only for Admins.
+    // Only the caller's own Profile lists the Members they look after, which the service adds.
     @Mapping(target = "role", ignore = true)
+    @Mapping(target = "lookedAfter", ignore = true)
     Member map(MemberEntity member);
+
+    // Only their name and how to reach them (ADR 0005)
+    Guardian mapGuardian(MemberEntity guardian);
+
+    LookedAfterMember mapLookedAfter(MemberEntity member);
 
     @FromRequest
     MemberEntity map(CreateMemberRequest request);
@@ -39,13 +48,16 @@ public interface MemberMapper {
     MemberEntity map(UpdateProfileRequest request, @MappingTarget MemberEntity entity);
 
     /**
-     * A request never sets the id, which comes from Keycloak, or the relations, which the service resolves.
+     * A request never sets the id or the login, which come from Keycloak, or the relations, which the service
+     * resolves.
      */
     @Retention(RetentionPolicy.CLASS)
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "keycloakUserId", ignore = true)
     @Mapping(target = "clubs", ignore = true)
     @Mapping(target = "graduation", ignore = true)
     @Mapping(target = "references", ignore = true)
+    @Mapping(target = "guardians", ignore = true)
     @interface FromRequest {
     }
 }

@@ -32,6 +32,8 @@ public final class TestData {
     public static MemberEntity member(ClubEntity club) {
         final var member = new MemberEntity();
         member.setId(UUID.randomUUID());
+        // Linked to a Keycloak user with the same id, as every Member registered before ADR 0004 is
+        member.setKeycloakUserId(member.getId());
         member.setFirstName("Kim");
         member.setLastName("Lee");
         member.setEmail("kim@example.com");
@@ -67,7 +69,7 @@ public final class TestData {
                 .lastName("Lee")
                 .address(new Address("Main Street 1", "Aarhus", "8000"))
                 .phone(Optional.empty())
-                .email("kim@example.com")
+                .email(Optional.of("kim@example.com"))
                 .dateOfBirth(Optional.empty())
                 .clubs(List.of(new Club(UUID.randomUUID(), "Taekwondo Club", null)))
                 .graduation(Optional.empty())

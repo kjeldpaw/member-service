@@ -55,8 +55,11 @@ class MemberAccessTest {
         otherClubMember = TestData.member(TestData.club());
 
         lenient().when(repository.findById(any(UUID.class))).thenReturn(Uni.createFrom().nullItem());
+        lenient().when(repository.findByKeycloakUserId(any(UUID.class))).thenReturn(Uni.createFrom().nullItem());
         for (final var member : Set.of(user, sameClubMember, otherClubMember)) {
             lenient().when(repository.findById(member.getId())).thenReturn(Uni.createFrom().item(member));
+            lenient().when(repository.findByKeycloakUserId(member.getKeycloakUserId()))
+                    .thenReturn(Uni.createFrom().item(member));
         }
         final Principal principal = () -> user.getId().toString();
         lenient().when(securityIdentity.getPrincipal()).thenReturn(principal);
@@ -282,5 +285,53 @@ class MemberAccessTest {
 
         loggedInWith("admin");
         assertTrue(access.isAdmin());
+    }
+
+    @Test
+    void adminCanChangeTheGuardiansOfAMemberOfAnyClub() {
+        loggedInWith("admin");
+
+        assertSame(otherClubMember, access.findForGuardianChange(otherClubMember.getId()).await().indefinitely());
+    }
+
+    @Test
+    void instructorCanChangeTheGuardiansOfAMemberOfOwnClub() {
+        loggedInWith("member", "instructor");
+
+        assertSame(sameClubMember, access.findForGuardianChange(sameClubMember.getId()).await().indefinitely());
+    }
+
+    @Test
+    void memberOfOtherClubIsNotFoundWhenAnInstructorChangesTheirGuardians() {
+        loggedInWith("member", "instructor");
+
+        assertThrows(NotFoundException.class,
+                () -> access.findForGuardianChange(otherClubMember.getId()).await().indefinitely());
+    }
+
+    @Test
+    void plainMemberCannotChangeGuardians() {
+        loggedInWith("member");
+
+        assertThrows(ForbiddenException.class,
+                () -> access.findForGuardianChange(sameClubMember.getId()).await().indefinitely());
+    }
+
+    @Test
+    void guardianFindsTheMemberTheyLookAfter() {
+        loggedInWith("member");
+        when(repository.findLookedAfterBy(user, otherClubMember.getId()))
+                .thenReturn(Uni.createFrom().item(otherClubMember));
+
+        assertSame(otherClubMember, access.findLookedAfter(otherClubMember.getId()).await().indefinitely());
+    }
+
+    @Test
+    void aMemberTheCallerDoesNotLookAfterIsNotFoundEvenForAnAdmin() {
+        loggedInWith("admin");
+        when(repository.findLookedAfterBy(user, otherClubMember.getId())).thenReturn(Uni.createFrom().nullItem());
+
+        assertThrows(NotFoundException.class,
+                () -> access.findLookedAfter(otherClubMember.getId()).await().indefinitely());
     }
 }
