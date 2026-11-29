@@ -161,14 +161,17 @@ public class MemberServiceImpl implements MemberService {
     /**
      * The database changes are flushed before the Keycloak user is removed, so a delete that the database refuses
      * never removes the login. If Keycloak fails to remove the login, the request fails and the transaction rolls
-     * back, so the Member is never deleted while their login survives.
+     * back, so the Member is never deleted while their login survives. A Member without a login has no Keycloak
+     * user to remove.
      */
     @WithTransaction
     @Override
     public Uni<Void> delete(UUID id) {
         return memberAccess.findDeletable(id)
                 .call(repository::deleteWithDependents)
-                .chain(member -> registerService.unregister(member.getId().toString()));
+                .chain(member -> member.getKeycloakUserId() == null
+                        ? Uni.createFrom().voidItem()
+                        : registerService.unregister(member.getKeycloakUserId().toString()));
     }
 
     /**

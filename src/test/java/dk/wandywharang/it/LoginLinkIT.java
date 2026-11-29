@@ -21,6 +21,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * A Member's login is linked to them separately from their id (ADR 0004). These people log in with a Keycloak user
@@ -104,6 +105,35 @@ class LoginLinkIT {
         changeRole(person.token(), id, "member", 403);
 
         assertEquals(before, roleRealmRolesOf(person.id()));
+    }
+
+    @Test
+    void deletingAMemberWhoseLoginIsNotTheirIdRemovesTheirKeycloakUser() throws SQLException {
+        final var person = TestRealm.newPerson("member");
+        final var id = TestDatabase.insertMemberWithLogin(dataSource, person.id(), person.username(), Set.of(CLUB_A));
+
+        given()
+                .auth().oauth2(TestRealm.ADMIN.token())
+                .delete("/api/v1/members/{id}", id)
+                .then().statusCode(204);
+
+        assertFalse(KeycloakTestSupport.userExists(person.username()));
+    }
+
+    @Test
+    void deletingAMemberWithoutALoginTouchesNoKeycloakUser() throws SQLException {
+        final var id = TestDatabase.insertMemberWithoutLogin(dataSource, "Kim", "Lee", Set.of(CLUB_A));
+        final var adminToken = TestRealm.ADMIN.token();
+
+        given()
+                .auth().oauth2(adminToken)
+                .delete("/api/v1/members/{id}", id)
+                .then().statusCode(204);
+
+        given()
+                .auth().oauth2(adminToken)
+                .get("/api/v1/members/{id}", id)
+                .then().statusCode(404);
     }
 
     private static void changeRole(String token, UUID id, String role, int status) {

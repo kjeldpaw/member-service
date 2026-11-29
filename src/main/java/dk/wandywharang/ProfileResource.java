@@ -48,8 +48,8 @@ public class ProfileResource {
     }
 
     /**
-     * Creates the caller's Member record, with the token's subject as id and the token's email. No Keycloak user is
-     * created and no setup email is sent, as the caller already has a login.
+     * Creates the caller's Member record, linked to the token's subject, which is also its id, and with the token's
+     * email. No Keycloak user is created and no setup email is sent, as the caller already has a login.
      */
     @POST
     @Consumes(MediaType.APPLICATION_JSON)

@@ -62,7 +62,8 @@ public interface MemberService {
     Uni<Member> removeClub(UUID id, UUID clubId);
 
     /**
-     * Deletes the Member and then their Keycloak user. A Keycloak user that is already gone is not an error.
+     * Deletes the Member and then the Keycloak user they are linked to, if any. A Keycloak user that is already gone
+     * is not an error.
      */
     Uni<Void> delete(UUID id);
 }

@@ -219,7 +219,7 @@ class MemberServiceImplTest {
         final var entity = TestData.member(club);
         when(memberAccess.findDeletable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
         when(repository.deleteWithDependents(entity)).thenReturn(Uni.createFrom().voidItem());
-        when(registerService.unregister(entity.getId().toString())).thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
+        when(registerService.unregister(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
 
         assertThrows(RegisterException.class, () -> service.delete(entity.getId()).await().indefinitely());
     }
