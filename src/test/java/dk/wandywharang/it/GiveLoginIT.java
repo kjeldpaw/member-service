@@ -1,6 +1,10 @@
 package dk.wandywharang.it;
 
+import dk.wandywharang.service.RegisterException;
+import dk.wandywharang.service.RegisterService;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.mockito.InjectSpy;
+import io.smallrye.mutiny.Uni;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
@@ -18,10 +22,13 @@ import java.util.UUID;
 import static dk.wandywharang.it.TestRealm.CLUB_A;
 import static dk.wandywharang.it.TestRealm.CLUB_C;
 import static io.restassured.RestAssured.given;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -38,6 +45,8 @@ class GiveLoginIT {
 
     @Inject
     DataSource dataSource;
+    @InjectSpy
+    RegisterService registerService;
 
     @BeforeEach
     void seed() throws SQLException {
@@ -64,6 +73,23 @@ class GiveLoginIT {
                 .body("id", equalTo(id))
                 .body("email", equalTo(email))
                 .body("clubs.id", contains(CLUB_A.toString()));
+    }
+
+    @Test
+    void whenReadingTheNewRoleFailsTheLinkIsRolledBackAndTheKeycloakUserRemoved() {
+        final var id = createWithoutLogin();
+        final var email = MemberRequests.newEmail();
+        doReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")))
+                .when(registerService).role(anyString());
+
+        giveLogin(TestRealm.ADMIN.token(), id, email).statusCode(502);
+
+        assertFalse(KeycloakTestSupport.userExists(email));
+        given()
+                .auth().oauth2(TestRealm.INSTRUCTOR_AB.token())
+                .get(MEMBERS + "/{id}", id)
+                .then().statusCode(200)
+                .body("email", nullValue());
     }
 
     @Test

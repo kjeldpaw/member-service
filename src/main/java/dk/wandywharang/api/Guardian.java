@@ -1,5 +1,6 @@
 package dk.wandywharang.api;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotEmpty;
 
 import java.util.Optional;
@@ -12,6 +13,6 @@ import java.util.UUID;
 public record Guardian(@NotEmpty UUID id,
                        @NotEmpty String firstName,
                        @NotEmpty String lastName,
-                       String email,
+                       Optional<@Email String> email,
                        Optional<String> phone) {
 }

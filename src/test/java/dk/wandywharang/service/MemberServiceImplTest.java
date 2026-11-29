@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -56,13 +57,24 @@ class MemberServiceImplTest {
     RegisterService registerService;
 
     MemberServiceImpl service;
+    /**
+     * Fails the next commit when set, after the work in the transaction has succeeded.
+     */
+    RuntimeException commitFailure;
     ClubEntity club;
     Member dto;
 
     @BeforeEach
     void setUp() {
         service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
-                new MemberLogins(repository, registerService));
+                new MemberLogins(repository, registerService, new Transactions() {
+                    @Override
+                    public <T> Uni<T> run(Supplier<Uni<T>> work) {
+                        return work.get().chain(result -> commitFailure == null
+                                ? Uni.createFrom().item(result)
+                                : Uni.createFrom().failure(commitFailure));
+                    }
+                }));
         club = TestData.club();
         dto = TestData.member();
         lenient().when(repository.fetchDetails(any())).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
@@ -225,6 +237,33 @@ class MemberServiceImplTest {
                 () -> service.giveLogin(member.getId(), "kim@example.com").await().indefinitely());
         assertEquals("A person with email kim@example.com already exists", failure.getMessage());
         verify(registerService).unregister(userId);
+    }
+
+    @Test
+    void giveLoginRemovesKeycloakUserWhenTheCommitFails() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        commitFailure = new IllegalStateException("Commit failed");
+
+        assertThrows(IllegalStateException.class,
+                () -> service.giveLogin(member.getId(), "kim@example.com").await().indefinitely());
+        verify(registerService).unregister(userId);
+        verify(registerService, never()).sendSetupEmail(anyString());
+    }
+
+    @Test
+    void giveLoginRemovesKeycloakUserWhenReadingTheRoleForAnAdminFails() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        when(memberAccess.isAdmin()).thenReturn(true);
+        when(registerService.role(userId)).thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
+
+        assertThrows(RegisterException.class,
+                () -> service.giveLogin(member.getId(), "kim@example.com").await().indefinitely());
+        verify(registerService).unregister(userId);
+        verify(registerService, never()).sendSetupEmail(anyString());
     }
 
     @Test
@@ -432,7 +471,7 @@ class MemberServiceImplTest {
         entity.setKeycloakUserId(null);
         when(memberAccess.findForRoleChange(entity.getId())).thenReturn(Uni.createFrom().item(entity));
 
-        assertThrows(NoLoginException.class, () -> service.updateRole(entity.getId(), Role.INSTRUCTOR).await().indefinitely());
+        assertThrows(NoRoleWithoutLoginException.class, () -> service.updateRole(entity.getId(), Role.INSTRUCTOR).await().indefinitely());
         verifyNoInteractions(registerService);
     }
 

@@ -140,6 +140,17 @@ class GuardiansIT {
                 .body("lookedAfter.id", contains(older.toString(), younger.toString()))
                 .body("lookedAfter.firstName", contains("Ada", "Bo"))
                 .body("lookedAfter[0].keySet()", containsInAnyOrder("id", "firstName", "lastName"));
+
+        given()
+                .auth().oauth2(token)
+                .contentType("application/json").body(Map.of(
+                        "firstName", "Pat",
+                        "lastName", "Lee",
+                        "address", Map.of("street", "New Street 2", "city", "Randers", "zipCode", "8900")))
+                .put(PROFILE)
+                .then().statusCode(200)
+                .body("firstName", equalTo("Pat"))
+                .body("lookedAfter.id", contains(older.toString(), younger.toString()));
     }
 
     @Test

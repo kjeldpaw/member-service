@@ -15,6 +15,7 @@ import io.quarkus.hibernate.reactive.panache.common.WithSession;
 import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.unchecked.Unchecked;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -53,11 +54,7 @@ public class MemberServiceImpl implements MemberService {
     @WithSession
     @Override
     public Uni<Member> findProfile() {
-        return memberAccess.profile()
-                .chain(repository::fetchDetails)
-                .chain(profile -> repository.findLookedAfterBy(profile)
-                        .map(lookedAfter -> mapper.map(profile)
-                                .withLookedAfter(lookedAfter.stream().map(mapper::mapLookedAfter).toList())));
+        return memberAccess.profile().chain(this::mapProfile);
     }
 
     @WithTransaction
@@ -65,8 +62,7 @@ public class MemberServiceImpl implements MemberService {
     public Uni<Member> updateProfile(UpdateProfileRequest request) {
         return memberAccess.profile()
                 .invoke(member -> mapper.map(request, member))
-                .chain(repository::fetchDetails)
-                .map(mapper::map);
+                .chain(this::mapProfile);
     }
 
     /**
@@ -83,13 +79,14 @@ public class MemberServiceImpl implements MemberService {
                 .call(caller -> repository.findByEmail(caller.email())
                         .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(caller.email())))
                 .chain(caller -> findClubs(request.clubIds())
-                        .chain(clubs -> persist(caller.keycloakUserId(), mapper.map(request, caller.email()), clubs)));
+                        .chain(clubs -> persist(caller.keycloakUserId(), mapper.map(request, caller.email()), clubs)))
+                .chain(this::mapProfile);
     }
 
     /**
-     * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. If persisting the member fails, the
-     * Keycloak user is removed again on a best-effort basis, so the persist failure is what the caller sees. The setup
-     * email is only sent once the member is stored. The Role and the Clubs are checked and found before anything is
+     * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. If persisting
+     * the member fails, the Keycloak user is removed again on a best-effort basis, so the persist failure is what the
+     * caller sees. The setup email is only sent once the member is stored. The Role and the Clubs are checked and found before anything is
      * created, so a forbidden request or an unknown Club never reaches Keycloak. A Role above {@link Role#MEMBER} is
      * assigned before the member is stored, and a failure to assign it removes the Keycloak user in the same way.
      */
@@ -111,6 +108,7 @@ public class MemberServiceImpl implements MemberService {
                                 .call(() -> registerService.sendSetupEmail(userId)
                                         .onFailure().invoke(e -> log.warnf(e, "Could not send setup email to Keycloak user %s", userId))
                                         .onFailure().recoverWithNull())))
+                .map(mapper::map)
                 .map(member -> memberAccess.isAdmin() ? member.withRole(request.role()) : member);
     }
 
@@ -124,7 +122,8 @@ public class MemberServiceImpl implements MemberService {
         }
         return memberAccess.requireEditableClubs(request.clubIds())
                 .chain(() -> findClubs(request.clubIds()))
-                .chain(clubs -> persist(UUID.randomUUID(), null, mapper.map(request), clubs));
+                .chain(clubs -> persist(UUID.randomUUID(), null, mapper.map(request), clubs))
+                .map(mapper::map);
     }
 
     @WithTransaction
@@ -143,11 +142,11 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public Uni<Member> updateRole(UUID id, Role role) {
         return memberAccess.findForRoleChange(id)
-                .invoke(member -> {
-                    if (member.getKeycloakUserId() == null) {
-                        throw new NoLoginException(id);
+                .invoke(Unchecked.consumer(member -> {
+                    if (!member.hasLogin()) {
+                        throw new NoRoleWithoutLoginException(id);
                     }
-                })
+                }))
                 .call(member -> registerService.assignRole(member.getKeycloakUserId().toString(), role))
                 .chain(repository::fetchDetails)
                 .map(member -> mapper.map(member).withRole(role));
@@ -197,18 +196,19 @@ public class MemberServiceImpl implements MemberService {
     public Uni<Void> delete(UUID id) {
         return memberAccess.findDeletable(id)
                 .call(repository::deleteWithDependents)
-                .chain(member -> member.getKeycloakUserId() == null
-                        ? Uni.createFrom().voidItem()
-                        : registerService.unregister(member.getKeycloakUserId().toString()));
+                .chain(member -> member.hasLogin()
+                        ? registerService.unregister(member.getKeycloakUserId().toString())
+                        : Uni.createFrom().voidItem());
     }
 
-    @WithTransaction
+    /**
+     * In a session but no transaction: {@link MemberLogins#give} stores the link in a transaction of its own.
+     */
+    @WithSession
     @Override
     public Uni<Member> giveLogin(UUID id, String email) {
         return memberAccess.findEditable(id)
-                .chain(member -> logins.give(member, email))
-                .chain(repository::fetchDetails)
-                .chain(this::mapWithRoleForAdmin);
+                .chain(member -> logins.give(member, email, this::mapWithRoleForAdmin));
     }
 
     /**
@@ -224,11 +224,21 @@ public class MemberServiceImpl implements MemberService {
      */
     private Uni<Member> mapWithRoleForAdmin(MemberEntity entity) {
         final var member = mapper.map(entity);
-        if (!memberAccess.isAdmin() || entity.getKeycloakUserId() == null) {
+        if (!memberAccess.isAdmin() || !entity.hasLogin()) {
             return Uni.createFrom().item(member);
         }
         return registerService.role(entity.getKeycloakUserId().toString())
                 .map(role -> role.map(member::withRole).orElse(member));
+    }
+
+    /**
+     * Maps the caller's own Profile, with the Members they look after as Guardian.
+     */
+    private Uni<Member> mapProfile(MemberEntity profile) {
+        return repository.fetchDetails(profile)
+                .chain(() -> repository.findLookedAfterBy(profile))
+                .map(lookedAfter -> mapper.map(profile)
+                        .withLookedAfter(lookedAfter.stream().map(mapper::mapLookedAfter).toList()));
     }
 
     private Uni<ClubEntity> requireClub(UUID id) {
@@ -248,7 +258,7 @@ public class MemberServiceImpl implements MemberService {
     /**
      * Stores a new Member linked to the Keycloak user, with the user's id as their own id.
      */
-    private Uni<Member> persist(UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
+    private Uni<MemberEntity> persist(UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
         return persist(keycloakUserId, keycloakUserId, entity, clubs);
     }
 
@@ -257,13 +267,13 @@ public class MemberServiceImpl implements MemberService {
      * stored meanwhile with the same id, login or email fails here, inside the caller's chain, as an
      * {@link AlreadyExistsException}, and not at commit.
      */
-    private Uni<Member> persist(UUID id, UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
+    private Uni<MemberEntity> persist(UUID id, UUID keycloakUserId, MemberEntity entity, Set<ClubEntity> clubs) {
         entity.setId(id);
         entity.setKeycloakUserId(keycloakUserId);
         entity.setClubs(clubs);
         return repository.persistAndFlush(entity)
                 .onFailure().transform(failure -> MemberConstraints.translateViolationOrPassThrough(failure, entity))
-                .map(mapper::map);
+                .replaceWith(entity);
     }
 
     /**

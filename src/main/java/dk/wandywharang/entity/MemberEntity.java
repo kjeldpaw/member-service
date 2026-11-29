@@ -58,6 +58,13 @@ public class MemberEntity {
     private Set<MemberEntity> guardians = new HashSet<>();
 
     /**
+     * Whether this Member has a login, a Keycloak user to log in as. A Member without one has no Role (ADR 0004).
+     */
+    public boolean hasLogin() {
+        return keycloakUserId != null;
+    }
+
+    /**
      * The ids of the Clubs this Member belongs to.
      */
     public Set<UUID> clubIds() {

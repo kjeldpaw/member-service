@@ -25,7 +25,8 @@ import org.jboss.resteasy.reactive.ResponseStatus;
 import java.util.UUID;
 
 /**
- * The logged-in person's own Member record, their Profile, open to every role.
+ * The logged-in person's own Member record, their Profile, and the Profiles of the Members they look after as
+ * Guardian (ADR 0005), open to every role.
  */
 @Path("/api/v1/profile")
 @RequestScoped

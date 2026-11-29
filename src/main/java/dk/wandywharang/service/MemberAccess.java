@@ -177,7 +177,8 @@ public class MemberAccess {
     }
 
     /**
-     * The logged-in person's Keycloak user id and email, from their token. Fails with a bad request if the token has no email.
+     * The logged-in person's Keycloak user id and email, from their token. Fails with a bad request if the token has no
+     * email.
      */
     public Uni<Caller> caller() {
         final var principal = securityIdentity.getPrincipal();

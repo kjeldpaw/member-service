@@ -28,6 +28,7 @@ import static dk.wandywharang.it.TestRealm.CLUB_B;
 import static dk.wandywharang.it.TestRealm.CLUB_C;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -149,7 +150,8 @@ class ProfileIT {
                 .body("id", equalTo(person.id().toString()))
                 .body("firstName", equalTo("Sam"))
                 .body("email", equalTo(person.username()))
-                .body("clubs.id", containsInAnyOrder(CLUB_B.toString(), CLUB_C.toString()));
+                .body("clubs.id", containsInAnyOrder(CLUB_B.toString(), CLUB_C.toString()))
+                .body("lookedAfter", empty());
 
         given()
                 .auth().oauth2(token)

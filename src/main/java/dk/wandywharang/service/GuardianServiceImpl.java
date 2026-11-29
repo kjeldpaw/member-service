@@ -71,12 +71,13 @@ public class GuardianServiceImpl implements GuardianService {
                 .map(mapper::map);
     }
 
-    @WithTransaction
+    /**
+     * In a session but no transaction: {@link MemberLogins#give} stores the link in a transaction of its own.
+     */
+    @WithSession
     @Override
     public Uni<Member> giveLogin(UUID id, String email) {
         return memberAccess.findLookedAfter(id)
-                .chain(member -> logins.give(member, email))
-                .chain(repository::fetchDetails)
-                .map(mapper::map);
+                .chain(member -> logins.give(member, email, linked -> Uni.createFrom().item(mapper.map(linked))));
     }
 }

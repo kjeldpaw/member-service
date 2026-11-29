@@ -119,10 +119,7 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
         Uni<?> fetches = member.getReferences() == null
                 ? Uni.createFrom().voidItem()
                 : Mutiny.fetch(member.getReferences());
-        final var guardians = member.getGuardians();
-        if (guardians != null) {
-            fetches = fetches.chain(() -> Mutiny.fetch(guardians));
-        }
+        fetches = fetches.chain(() -> Mutiny.fetch(member.getGuardians()));
         for (final var graduation : member.graduationHistory()) {
             final var graduatedBy = graduation.getGraduatedBy();
             if (graduatedBy != null) {

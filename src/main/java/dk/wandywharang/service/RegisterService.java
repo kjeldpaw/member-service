@@ -11,7 +11,7 @@ public interface RegisterService {
     /**
      * Creates the member as a Keycloak user. The realm's default roles grant the {@code member} role.
      *
-     * @return the Keycloak user id, which is also used as the member id
+     * @return the Keycloak user id, to link the Member's login to (ADR 0004)
      */
     default Uni<String> register(CreateMemberRequest request) {
         return register(request.email(), request.firstName(), request.lastName());
