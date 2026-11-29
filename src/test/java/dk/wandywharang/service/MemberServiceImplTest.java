@@ -318,7 +318,7 @@ class MemberServiceImplTest {
         final var entity = TestData.member(club);
         when(memberAccess.findVisible(entity.getId())).thenReturn(Uni.createFrom().item(entity));
         when(memberAccess.isAdmin()).thenReturn(true);
-        when(registerService.role(dto.id().toString())).thenReturn(Uni.createFrom().item(Optional.of(Role.ADMIN)));
+        when(registerService.role(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().item(Optional.of(Role.ADMIN)));
 
         assertEquals(Optional.of(Role.ADMIN), service.findById(entity.getId()).await().indefinitely().role());
     }
@@ -328,7 +328,7 @@ class MemberServiceImplTest {
         final var entity = TestData.member(club);
         when(memberAccess.findVisible(entity.getId())).thenReturn(Uni.createFrom().item(entity));
         when(memberAccess.isAdmin()).thenReturn(true);
-        when(registerService.role(dto.id().toString())).thenReturn(Uni.createFrom().item(Optional.empty()));
+        when(registerService.role(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().item(Optional.empty()));
 
         assertEquals(Optional.empty(), service.findById(entity.getId()).await().indefinitely().role());
     }

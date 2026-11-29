@@ -111,16 +111,19 @@ public class MemberAccess {
     }
 
     /**
-     * Loads a Member whose Role the current user may change: only Admins may, and never their own.
+     * Loads a Member whose Role the current user may change: only Admins may, and never their own. Their own is the
+     * Role of the Member linked to their login.
      */
     public Uni<MemberEntity> findForRoleChange(UUID id) {
         if (level() != Level.ADMIN) {
             return Uni.createFrom().failure(new ForbiddenException("Only Admins may change a Member's Role"));
         }
-        if (UUID.fromString(securityIdentity.getPrincipal().getName()).equals(id)) {
-            return Uni.createFrom().failure(new ForbiddenException("You may not change your own Role"));
-        }
-        return find(id);
+        final var login = UUID.fromString(securityIdentity.getPrincipal().getName());
+        return find(id).invoke(Unchecked.consumer(member -> {
+            if (login.equals(member.getKeycloakUserId())) {
+                throw new ForbiddenException("You may not change your own Role");
+            }
+        }));
     }
 
     /**
@@ -150,7 +153,7 @@ public class MemberAccess {
     }
 
     /**
-     * The logged-in person's id and email, from their token. Fails with a bad request if the token has no email.
+     * The logged-in person's Keycloak user id and email, from their token. Fails with a bad request if the token has no email.
      */
     public Uni<Caller> caller() {
         final var principal = securityIdentity.getPrincipal();
@@ -162,7 +165,7 @@ public class MemberAccess {
     }
 
     /**
-     * The logged-in person's own Member record, or not found if they have none.
+     * The logged-in person's own Member record, the one linked to their login, or not found if they have none.
      */
     public Uni<MemberEntity> profile() {
         final var name = securityIdentity.getPrincipal().getName();

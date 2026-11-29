@@ -45,8 +45,7 @@ public class MemberServiceImpl implements MemberService {
     public Uni<Member> findById(UUID id) {
         return memberAccess.findVisible(id)
                 .chain(repository::fetchDetails)
-                .map(mapper::map)
-                .chain(this::withRoleForAdmin);
+                .chain(this::mapWithRoleForAdmin);
     }
 
     @WithSession
@@ -121,7 +120,7 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public Uni<Member> updateRole(UUID id, Role role) {
         return memberAccess.findForRoleChange(id)
-                .call(member -> registerService.assignRole(member.getId().toString(), role))
+                .call(member -> registerService.assignRole(member.getKeycloakUserId().toString(), role))
                 .chain(repository::fetchDetails)
                 .map(member -> mapper.map(member).withRole(role));
     }
@@ -180,14 +179,15 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * Adds the Member's Role from Keycloak when the current user is an Admin. A Member whose Keycloak user is gone
-     * is shown without one.
+     * Maps the Member, with their Role from Keycloak when the current user is an Admin. A Member without a login, or
+     * whose Keycloak user is gone, is shown without one.
      */
-    private Uni<Member> withRoleForAdmin(Member member) {
-        if (!memberAccess.isAdmin()) {
+    private Uni<Member> mapWithRoleForAdmin(MemberEntity entity) {
+        final var member = mapper.map(entity);
+        if (!memberAccess.isAdmin() || entity.getKeycloakUserId() == null) {
             return Uni.createFrom().item(member);
         }
-        return registerService.role(member.id().toString())
+        return registerService.role(entity.getKeycloakUserId().toString())
                 .map(role -> role.map(member::withRole).orElse(member));
     }
 
