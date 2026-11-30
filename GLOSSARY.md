@@ -71,8 +71,16 @@ at least its minimum time.
 _Avoid_: Qualified, ready, candidate
 
 **Examiner**:
-A Member who examined a Graduation.
+A Member or External Examiner who examined a Graduation.
 _Avoid_: Grader, graduatedBy
+
+**External Examiner**:
+A person outside Wandy Hwa Rang who can examine Graduations, such as a
+visiting master. Not a Member: no Club, no login and no Role, so not in the
+list of Members. Known by name and, optionally, their affiliation, such as
+Kukkiwon or another club. Only an Admin adds, changes or removes one, and
+not while they are an Examiner on a Graduation.
+_Avoid_: Guest, external member, instructor (for this person)
 
 ## Roles
 
