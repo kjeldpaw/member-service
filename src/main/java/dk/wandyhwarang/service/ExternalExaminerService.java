@@ -26,5 +26,10 @@ public interface ExternalExaminerService {
      */
     Uni<ExternalExaminer> update(UUID id, ExternalExaminerRequest request);
 
+    /**
+     * Deletes the External Examiner, unless they are an Examiner on a Graduation.
+     *
+     * @throws ExaminesGraduationException if they are an Examiner on a Graduation
+     */
     Uni<Void> delete(UUID id);
 }

@@ -32,6 +32,17 @@ public class GraduationEntity {
             inverseJoinColumns = @JoinColumn(name = "member_id"))
     private Set<MemberEntity> graduatedBy;
 
+    /**
+     * The External Examiners who examined it, next to the Members in {@link #graduatedBy} (ADR 0006).
+     */
+    @Getter
+    @Setter
+    @ManyToMany
+    @JoinTable(name = "graduation_external_examiners",
+            joinColumns = @JoinColumn(name = "graduation_id"),
+            inverseJoinColumns = @JoinColumn(name = "external_examiner_id"))
+    private Set<ExternalExaminerEntity> externalExaminers;
+
 
     @Getter
     @Setter

@@ -5,6 +5,7 @@ import dk.wandyhwarang.api.ExternalExaminerRequest;
 import dk.wandyhwarang.entity.ExternalExaminerEntity;
 import dk.wandyhwarang.mapper.ExternalExaminerMapper;
 import dk.wandyhwarang.repository.ExternalExaminerRepository;
+import dk.wandyhwarang.repository.GraduationRepository;
 import io.quarkus.hibernate.reactive.panache.common.WithSession;
 import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.smallrye.mutiny.Uni;
@@ -19,6 +20,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ExternalExaminerServiceImpl implements ExternalExaminerService {
     private final ExternalExaminerRepository repository;
+    private final GraduationRepository graduationRepository;
     private final ExternalExaminerMapper mapper;
 
     @Override
@@ -50,7 +52,14 @@ public class ExternalExaminerServiceImpl implements ExternalExaminerService {
     @Override
     @WithTransaction
     public Uni<Void> delete(UUID id) {
-        return find(id).flatMap(repository::delete);
+        return find(id)
+                .call(examiner -> graduationRepository.isExaminedBy(examiner)
+                        .invoke(examines -> {
+                            if (examines) {
+                                throw new ExaminesGraduationException();
+                            }
+                        }))
+                .flatMap(repository::delete);
     }
 
     private Uni<ExternalExaminerEntity> find(UUID id) {

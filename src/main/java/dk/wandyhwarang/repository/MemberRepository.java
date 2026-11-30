@@ -9,18 +9,9 @@ import org.hibernate.reactive.mutiny.Mutiny;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @ApplicationScoped
 public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUID> {
-    /**
-     * Matches a Member whose first name, last name or full name, in lower case, is like the escaped pattern ?1.
-     */
-    private static final String NAME_CONTAINS = Stream.of("firstName", "lastName", "concat(firstName, ' ', lastName)")
-            .map(name -> "lower(" + name + ") like ?1 escape '\\'")
-            .collect(Collectors.joining(" or "));
-
     /**
      * Finds the Members who share at least one Club with the given Member, including that Member.
      */
@@ -74,14 +65,9 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
      * ordered by last name and then first name, and at most the given number of them.
      */
     public Uni<List<MemberEntity>> searchByName(String text, int limit) {
-        // Escape LIKE's wildcards, so they only match themselves
-        final var escaped = text.toLowerCase()
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
-        return find(NAME_CONTAINS,
+        return find(NameSearch.NAME_CONTAINS,
                 Sort.by("lastName").and("firstName").and("id"),
-                "%" + escaped + "%")
+                NameSearch.containing(text))
                 .range(0, limit - 1)
                 .list();
     }
@@ -111,9 +97,9 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
-     * Fetches the lazy associations needed to map a member: its references, its Guardians and the examiners of every
-     * graduation in its graduation history. The fetches run one after another, as a reactive session does not allow
-     * concurrent use.
+     * Fetches the lazy associations needed to map a member: its references, its Guardians and the Examiners, Members
+     * and External Examiners, of every graduation in its graduation history. The fetches run one after another, as a
+     * reactive session does not allow concurrent use.
      */
     public Uni<MemberEntity> fetchDetails(MemberEntity member) {
         Uni<?> fetches = member.getReferences() == null
@@ -124,6 +110,10 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
             final var graduatedBy = graduation.getGraduatedBy();
             if (graduatedBy != null) {
                 fetches = fetches.chain(() -> Mutiny.fetch(graduatedBy));
+            }
+            final var externalExaminers = graduation.getExternalExaminers();
+            if (externalExaminers != null) {
+                fetches = fetches.chain(() -> Mutiny.fetch(externalExaminers));
             }
         }
         return fetches.replaceWith(member);

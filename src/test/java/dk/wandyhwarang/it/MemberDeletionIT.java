@@ -115,6 +115,60 @@ class MemberDeletionIT {
     }
 
     @Test
+    void deletingAMemberLeavesTheExternalExaminersOfTheGraduationsTheyExaminedOrHeld() throws SQLException {
+        final var adminToken = TestRealm.ADMIN.token();
+        final var memberId = TestDatabase.insertNewMember(dataSource, "Kim", "Lee", Set.of(CLUB_A));
+        final var otherId = TestDatabase.insertNewMember(dataSource, "Sam", "Doe", Set.of(CLUB_A));
+        final var belt = TestDatabase.insertBelt(dataSource, "Test Belt " + UUID.randomUUID(), 100);
+        final String external = given()
+                .auth().oauth2(adminToken)
+                .contentType("application/json").body(Map.of("firstName", "Hana", "lastName", "Park"))
+                .post("/api/v1/external-examiners")
+                .then().statusCode(201)
+                .extract().path("id");
+        // The External Examiner examined the Member to delete, and, with them, the other Member
+        given()
+                .auth().oauth2(adminToken)
+                .contentType("application/json")
+                .body(Map.of("date", "2026-06-01", "graduatedBy", Set.of(external), "beltId", belt))
+                .post("/api/v1/members/{id}/graduation", memberId)
+                .then().statusCode(201);
+        given()
+                .auth().oauth2(adminToken)
+                .contentType("application/json")
+                .body(Map.of("date", "2026-06-01", "graduatedBy", Set.of(memberId.toString(), external),
+                        "beltId", belt))
+                .post("/api/v1/members/{id}/graduation", otherId)
+                .then().statusCode(201);
+
+        given()
+                .auth().oauth2(adminToken)
+                .delete("/api/v1/members/{id}", memberId)
+                .then().statusCode(204);
+
+        // The other Member's Graduation is now examined by the External Examiner alone
+        given()
+                .auth().oauth2(adminToken)
+                .get("/api/v1/members/{id}", otherId)
+                .then().statusCode(200)
+                .body("graduation.graduatedBy.id", contains(external));
+        // The deleted Member's Graduation went with them, so it no longer holds on to the External Examiner, but
+        // the other Member's still does
+        given()
+                .auth().oauth2(adminToken)
+                .delete("/api/v1/external-examiners/{id}", external)
+                .then().statusCode(409);
+        given()
+                .auth().oauth2(adminToken)
+                .delete("/api/v1/members/{id}", otherId)
+                .then().statusCode(204);
+        given()
+                .auth().oauth2(adminToken)
+                .delete("/api/v1/external-examiners/{id}", external)
+                .then().statusCode(204);
+    }
+
+    @Test
     void instructorIsRefusedEvenForMemberWhoSharesAClubAndTheMemberIsUnchanged() {
         final var email = newEmail();
         final var memberId = register(email, CLUB_A, CLUB_B);

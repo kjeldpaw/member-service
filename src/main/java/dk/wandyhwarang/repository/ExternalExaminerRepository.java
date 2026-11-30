@@ -18,4 +18,16 @@ public class ExternalExaminerRepository implements PanacheRepositoryBase<Externa
     public Uni<List<ExternalExaminerEntity>> findAllByName() {
         return findAll(Sort.by("lastName").and("firstName").and("id")).list();
     }
+
+    /**
+     * Finds the External Examiners whose first name, last name or full name contains the text, ignoring case,
+     * ordered by last name and then first name, and at most the given number of them.
+     */
+    public Uni<List<ExternalExaminerEntity>> searchByName(String text, int limit) {
+        return find(NameSearch.NAME_CONTAINS,
+                Sort.by("lastName").and("firstName").and("id"),
+                NameSearch.containing(text))
+                .range(0, limit - 1)
+                .list();
+    }
 }

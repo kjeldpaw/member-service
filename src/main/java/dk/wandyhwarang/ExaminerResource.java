@@ -18,8 +18,9 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import java.util.List;
 
 /**
- * Looks up Examiners for a Graduation: Members of any Club, found by name. Only their names are exposed, as an
- * Instructor may pick an Examiner from a Club whose Members they may not otherwise see.
+ * Looks up Examiners for a Graduation: Members of any Club and External Examiners, found by name. Only their names,
+ * and an External Examiner's affiliation, are exposed, as an Instructor may pick an Examiner from a Club whose Members
+ * they may not otherwise see.
  */
 @Path("/api/v1/examiners")
 @RequestScoped

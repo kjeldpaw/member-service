@@ -2,6 +2,7 @@ package dk.wandyhwarang;
 
 import dk.wandyhwarang.api.ErrorMessage;
 import dk.wandyhwarang.service.AlreadyExistsException;
+import dk.wandyhwarang.service.ExaminesGraduationException;
 import dk.wandyhwarang.service.HasLoginException;
 import dk.wandyhwarang.service.LastClubException;
 import dk.wandyhwarang.service.NoRoleWithoutLoginException;
@@ -24,6 +25,11 @@ public class ExceptionMappers {
 
     @ServerExceptionMapper
     public Response lastClub(LastClubException exception) {
+        return conflict(exception);
+    }
+
+    @ServerExceptionMapper
+    public Response examinesGraduation(ExaminesGraduationException exception) {
         return conflict(exception);
     }
 

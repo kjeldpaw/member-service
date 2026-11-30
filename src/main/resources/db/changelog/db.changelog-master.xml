@@ -507,4 +507,31 @@
         </createTable>
     </changeSet>
 
+    <!-- External Examiners examine Graduations next to Members (ADR 0006), so a second join table. Deleting a
+         Graduation drops its rows; an External Examiner on a Graduation cannot be deleted. -->
+    <changeSet id="1.8.0-graduation-external-examiners" author="kjeldpaw">
+        <createTable tableName="graduation_external_examiners">
+            <column name="graduation_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="external_examiner_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="graduation_external_examiners"
+                       columnNames="graduation_id, external_examiner_id"
+                       constraintName="pk_graduation_external_examiners"/>
+        <addForeignKeyConstraint baseTableName="graduation_external_examiners" baseColumnNames="graduation_id"
+                                 constraintName="fk_grad_ext_graduation"
+                                 referencedTableName="graduations" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="graduation_external_examiners"
+                                 baseColumnNames="external_examiner_id"
+                                 constraintName="fk_grad_ext_external_examiner"
+                                 referencedTableName="external_examiners" referencedColumnNames="id"/>
+        <createIndex tableName="graduation_external_examiners" indexName="graduation_external_examiners_examiner_idx">
+            <column name="external_examiner_id"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>
