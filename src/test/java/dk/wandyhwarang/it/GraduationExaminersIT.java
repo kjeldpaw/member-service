@@ -191,6 +191,54 @@ class GraduationExaminersIT {
     }
 
     /**
+     * The check that an External Examiner is no Examiner and their deletion are two statements, so a Graduation can
+     * gain them as an Examiner in between. A trigger stands in for that other request: it links them to a Graduation
+     * just before the row is deleted, so the database's foreign key refuses the deletion.
+     */
+    @Test
+    void anExternalExaminerWhoBecomesAnExaminerWhileBeingDeletedIsAConflictAndIsKept() throws SQLException {
+        final var adminToken = TestRealm.ADMIN.token();
+        final var lastName = uniqueName();
+        final var graduate = TestDatabase.insertNewMember(dataSource, "Sam", lastName, Set.of(CLUB_A));
+        final var member = TestDatabase.insertNewMember(dataSource, "Jun", lastName, Set.of(CLUB_C));
+        final var external = createExternalExaminer(adminToken, "Hana", lastName, "Kukkiwon");
+        final var belt = TestDatabase.insertBelt(dataSource, "Test Belt " + UUID.randomUUID(), 100);
+        final var graduation = createGraduation(adminToken, graduate, belt, Set.of(member));
+        final var trigger = "link_" + external.replace("-", "");
+
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE FUNCTION %1$s() RETURNS trigger AS $$
+                    BEGIN
+                        INSERT INTO graduation_external_examiners (graduation_id, external_examiner_id)
+                        VALUES ('%2$s', OLD.id);
+                        RETURN OLD;
+                    END $$ LANGUAGE plpgsql""".formatted(trigger, graduation));
+            statement.execute("""
+                    CREATE TRIGGER %1$s BEFORE DELETE ON external_examiners FOR EACH ROW
+                    WHEN (OLD.id = '%2$s') EXECUTE FUNCTION %1$s()""".formatted(trigger, external));
+        }
+        try {
+            given()
+                    .auth().oauth2(adminToken)
+                    .delete(EXTERNAL_EXAMINERS + "/{id}", external)
+                    .then().statusCode(409)
+                    .contentType("application/json")
+                    .body("message", equalTo("External Examiner is an Examiner on a Graduation"));
+        } finally {
+            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                statement.execute("DROP TRIGGER %1$s ON external_examiners".formatted(trigger));
+                statement.execute("DROP FUNCTION %1$s()".formatted(trigger));
+            }
+        }
+
+        given()
+                .auth().oauth2(adminToken)
+                .get(EXTERNAL_EXAMINERS + "/{id}", external)
+                .then().statusCode(200);
+    }
+
+    /**
      * Creates a Graduation for the Member over the API as an Admin.
      *
      * @return its id

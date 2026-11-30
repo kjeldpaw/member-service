@@ -27,7 +27,7 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
      * Finds the Members of every Club who have at least one Graduation, ordered by last name and then first name.
      */
     public Uni<List<MemberEntity>> findGraduated() {
-        return find("graduation is not null", Sort.by("lastName").and("firstName").and("id")).list();
+        return find("graduation is not null", NameSearch.byName()).list();
     }
 
     /**
@@ -58,18 +58,6 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
      */
     public Uni<MemberEntity> findByEmail(String email) {
         return find("lower(email) = ?1", email.toLowerCase()).firstResult();
-    }
-
-    /**
-     * Finds the Members of any Club whose first name, last name or full name contains the text, ignoring case,
-     * ordered by last name and then first name, and at most the given number of them.
-     */
-    public Uni<List<MemberEntity>> searchByName(String text, int limit) {
-        return find(NameSearch.NAME_CONTAINS,
-                Sort.by("lastName").and("firstName").and("id"),
-                NameSearch.containing(text))
-                .range(0, limit - 1)
-                .list();
     }
 
     /**

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static dk.wandyhwarang.it.TestRealm.CLUB_A;
 import static dk.wandyhwarang.it.TestRealm.CLUB_B;
@@ -217,6 +218,31 @@ class ExaminerSearchIT {
                 .then().statusCode(200)
                 .body("firstName", contains(firstTwenty))
                 .body("findAll { it.external }.size()", equalTo(10));
+    }
+
+    /**
+     * Members and External Examiners are cut to twenty and ordered by the one same comparison of names: the
+     * database's. The test database sorts linguistically (en_US.utf8), so Ø sorts as an O with an accent, before
+     * "Ol", where a comparison of characters would put it after every O. Were each kind cut by one ordering and the
+     * two merged by another, the External Examiner would be dropped.
+     */
+    @Test
+    void membersAndExternalExaminersAreCutAndOrderedByTheSameComparisonOfNames() throws SQLException {
+        final var name = uniqueName();
+        for (int i = 1; i <= 20; i++) {
+            TestDatabase.insertNewMember(dataSource, String.format("Kim%02d", i), name + "Olsen", Set.of(CLUB_A));
+        }
+        final var oeberg = createExternalExaminer("Hana", name + "\u00d8berg", null);
+        final var firstNineteenOlsens = IntStream.rangeClosed(1, 19).mapToObj(i -> String.format("Kim%02d", i));
+        final var expectedFirstNames = Stream.concat(Stream.of("Hana"), firstNineteenOlsens).toArray();
+
+        given()
+                .auth().oauth2(TestRealm.ADMIN.token())
+                .queryParam("q", name)
+                .get(EXAMINERS)
+                .then().statusCode(200)
+                .body("[0].id", equalTo(oeberg))
+                .body("firstName", contains(expectedFirstNames));
     }
 
     private static Map<String, Object> member(UUID id, String firstName, String lastName) {
