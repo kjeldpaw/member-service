@@ -1,5 +1,5 @@
 {
-  "realm": "wandywharang",
+  "realm": "wandyhwarang",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -19,7 +19,7 @@
         "description": "Basic member access"
       },
       {
-        "name": "default-roles-wandywharang",
+        "name": "default-roles-wandyhwarang",
         "description": "Roles granted to every new user",
         "composite": true,
         "composites": {
@@ -31,7 +31,7 @@
     ]
   },
   "defaultRole": {
-    "name": "default-roles-wandywharang",
+    "name": "default-roles-wandyhwarang",
     "composite": true,
     "clientRole": false
   },
@@ -56,10 +56,10 @@
   ],
   "users": [
     {
-      "username": "admin@wandywharang.dk",
-      "email": "admin@wandywharang.dk",
+      "username": "admin@wandyhwarang.dk",
+      "email": "admin@wandyhwarang.dk",
       "firstName": "Admin",
-      "lastName": "WandyWhaRang",
+      "lastName": "WandyHwaRang",
       "enabled": true,
       "emailVerified": true,
       "credentials": [
@@ -74,8 +74,8 @@
       ]
     },
     {
-      "username": "instructor@wandywharang.dk",
-      "email": "instructor@wandywharang.dk",
+      "username": "instructor@wandyhwarang.dk",
+      "email": "instructor@wandyhwarang.dk",
       "firstName": "Test",
       "lastName": "Instructor",
       "enabled": true,
@@ -92,8 +92,8 @@
       ]
     },
     {
-      "username": "member@wandywharang.dk",
-      "email": "member@wandywharang.dk",
+      "username": "member@wandyhwarang.dk",
+      "email": "member@wandyhwarang.dk",
       "firstName": "Test",
       "lastName": "Member",
       "enabled": true,
@@ -110,8 +110,8 @@
       ]
     },
     {
-      "username": "instructor-c@wandywharang.dk",
-      "email": "instructor-c@wandywharang.dk",
+      "username": "instructor-c@wandyhwarang.dk",
+      "email": "instructor-c@wandyhwarang.dk",
       "firstName": "Other",
       "lastName": "Instructor",
       "enabled": true,
@@ -128,8 +128,8 @@
       ]
     },
     {
-      "username": "member-bc@wandywharang.dk",
-      "email": "member-bc@wandywharang.dk",
+      "username": "member-bc@wandyhwarang.dk",
+      "email": "member-bc@wandyhwarang.dk",
       "firstName": "Other",
       "lastName": "Member",
       "enabled": true,

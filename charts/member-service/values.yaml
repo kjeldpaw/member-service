@@ -76,13 +76,13 @@ livenessProbe:
 config:
   QUARKUS_DATASOURCE_JDBC_URL: "jdbc:postgresql://postgres-postgresql.postgres.svc.cluster.local:5432/member_service"
   QUARKUS_DATASOURCE_REACTIVE_URL: "postgresql://postgres-postgresql.postgres.svc.cluster.local:5432/member_service"
-  QUARKUS_OIDC_AUTH_SERVER_URL: "https://keycloak.k3s.figge.dk/realms/wandywharang"
+  QUARKUS_OIDC_AUTH_SERVER_URL: "https://keycloak.k3s.figge.dk/realms/wandyhwarang"
   QUARKUS_OIDC_CLIENT_ID: "member-service"
   QUARKUS_KEYCLOAK_ADMIN_CLIENT_SERVER_URL: "https://keycloak.k3s.figge.dk"
-  QUARKUS_KEYCLOAK_ADMIN_CLIENT_REALM: "wandywharang"
+  QUARKUS_KEYCLOAK_ADMIN_CLIENT_REALM: "wandyhwarang"
   QUARKUS_KEYCLOAK_ADMIN_CLIENT_CLIENT_ID: "member-service"
   QUARKUS_KEYCLOAK_ADMIN_CLIENT_GRANT_TYPE: "CLIENT_CREDENTIALS"
-  MEMBER_SERVICE_KEYCLOAK_REALM: "wandywharang"
+  MEMBER_SERVICE_KEYCLOAK_REALM: "wandyhwarang"
   QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.opentelemetry.svc.cluster.local:4317"
 
 cors:
@@ -90,7 +90,7 @@ cors:
   # QUARKUS_HTTP_CORS_ORIGINS, so a new frontend host needs only this value, not a new image.
   # Must be one scheme://host[:port] origin: the chart refuses lists, paths and patterns, and
   # refuses QUARKUS_HTTP_CORS_ORIGINS under config.
-  allowedOrigin: "https://wandywharang.k3s.figge.dk"
+  allowedOrigin: "https://wandyhwarang.dk"
 
 secrets:
   # Name of a pre-existing Secret holding the keys below. When set, the chart does not create one.
@@ -102,6 +102,6 @@ secrets:
   values:
     QUARKUS_DATASOURCE_USERNAME: "member_service"
     QUARKUS_DATASOURCE_PASSWORD: ""
-    # The "member-service" client's secret in the wandywharang Keycloak realm.
+    # The "member-service" client's secret in the wandyhwarang Keycloak realm.
     QUARKUS_KEYCLOAK_ADMIN_CLIENT_CLIENT_SECRET: ""
     QUARKUS_OIDC_CREDENTIALS_SECRET: ""

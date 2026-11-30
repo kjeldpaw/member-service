@@ -23,19 +23,19 @@ assert "the JDBC URL points at the shared Postgres" \
   'has_line "$defaults" "QUARKUS_DATASOURCE_JDBC_URL: \"jdbc:postgresql://$postgres\""'
 assert "the reactive URL points at the shared Postgres" \
   'has_line "$defaults" "QUARKUS_DATASOURCE_REACTIVE_URL: \"postgresql://$postgres\""'
-assert "OIDC points at Keycloak's public hostname, realm wandywharang" \
-  'has_line "$defaults" "QUARKUS_OIDC_AUTH_SERVER_URL: \"https://keycloak.k3s.figge.dk/realms/wandywharang\""'
+assert "OIDC points at Keycloak's public hostname, realm wandyhwarang" \
+  'has_line "$defaults" "QUARKUS_OIDC_AUTH_SERVER_URL: \"https://keycloak.k3s.figge.dk/realms/wandyhwarang\""'
 assert "the Keycloak admin client points at Keycloak's public hostname" \
   'has_line "$defaults" "QUARKUS_KEYCLOAK_ADMIN_CLIENT_SERVER_URL: \"https://keycloak.k3s.figge.dk\""'
-assert "the Keycloak admin client uses realm wandywharang" \
-  'has_line "$defaults" "QUARKUS_KEYCLOAK_ADMIN_CLIENT_REALM: \"wandywharang\""'
+assert "the Keycloak admin client uses realm wandyhwarang" \
+  'has_line "$defaults" "QUARKUS_KEYCLOAK_ADMIN_CLIENT_REALM: \"wandyhwarang\""'
 assert "OTLP goes to the cluster collector" \
   'has_line "$defaults" "QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: \"http://otel-collector.opentelemetry.svc.cluster.local:4317\""'
 assert "no default points into the member-service namespace" \
   '! grep -q "\.member-service\.svc" <<<"$defaults"'
 
 assert "CORS allows the frontend's origin by default" \
-  'has_line "$defaults" "QUARKUS_HTTP_CORS_ORIGINS: \"https://wandywharang.k3s.figge.dk\""'
+  'has_line "$defaults" "QUARKUS_HTTP_CORS_ORIGINS: \"https://wandyhwarang.dk\""'
 other_origin="$(render "$chart" --set cors.allowedOrigin=https://frontend.example)" || exit 1
 assert "cors.allowedOrigin changes the allowed origin" \
   'has_line "$other_origin" "QUARKUS_HTTP_CORS_ORIGINS: \"https://frontend.example\""'
@@ -54,6 +54,8 @@ for origin in "https://a.example,https://b.example" "https://a.example/" "a.exam
   rejects "cors.allowedOrigin $origin is refused: it must be one scheme://host[:port] origin" \
     "cors.allowedOrigin must be a single origin" --set-json "cors.allowedOrigin=\"$origin\""
 done
+rejects "the refusal of an invalid cors.allowedOrigin gives the frontend's origin as an example" \
+  "e.g. https://wandyhwarang.dk;" --set-json 'cors.allowedOrigin="a.example"'
 with_port="$(render "$chart" --set cors.allowedOrigin=http://localhost:5173)" || exit 1
 assert "cors.allowedOrigin may name a port" \
   'has_line "$with_port" "QUARKUS_HTTP_CORS_ORIGINS: \"http://localhost:5173\""'

@@ -317,7 +317,7 @@ class MemberLifecycleIT {
     @Test
     void clubsAndBeltsAreReadableOnceSeeded() throws SQLException {
         final var beltId = TestDatabase.insertBelt(dataSource, "White Belt", 1);
-        final var memberToken = KeycloakTestSupport.tokenFor("member@wandywharang.dk", "member");
+        final var memberToken = KeycloakTestSupport.tokenFor("member@wandyhwarang.dk", "member");
 
         given()
                 .auth().oauth2(memberToken)
