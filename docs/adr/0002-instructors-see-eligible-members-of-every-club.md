@@ -1,5 +1,7 @@
 # Instructors see the Eligible Members of every Club
 
+> Note: the organisation's name is Wandy Hwa Rang (kjeldpaw/k3s#50); the text below keeps the old spelling.
+
 An Instructor otherwise sees only the Members of their own Clubs. The
 Eligible list (`GET /api/v1/eligible?date=`) is an exception: it shows the
 Members of every Club who are Eligible for a Dan or Poom on the given date.
