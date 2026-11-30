@@ -8,7 +8,9 @@ and graduations.
 **Wandy Hwa Rang**:
 The Taekwondo organisation that the Clubs belong to. Written `wandyhwarang`
 where spaces are not allowed.
-_Avoid_: Wandy Wha Rang, wandywharang (an earlier misspelling)
+_Avoid_: Wandy Wha Rang, wandywharang (an earlier misspelling). The
+Reference type `WandyWhaRang` is the API's stored value and stays as it is
+on purpose; show it as "Wandy Hwa Rang".
 
 **Club**:
 A Taekwondo club within Wandy Hwa Rang, such as Randers Taekwondo Klub.
