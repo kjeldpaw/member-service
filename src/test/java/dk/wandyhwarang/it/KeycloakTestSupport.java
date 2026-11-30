@@ -20,7 +20,7 @@ import static io.restassured.RestAssured.given;
 
 /**
  * Obtains real access tokens from the Keycloak Dev Services container for the users defined in
- * wandywharang-realm.json, so integration tests exercise the actual OIDC flow instead of {@code @TestSecurity}.
+ * wandyhwarang-realm.json, so integration tests exercise the actual OIDC flow instead of {@code @TestSecurity}.
  */
 public final class KeycloakTestSupport {
     private static final ObjectMapper MAPPER = new ObjectMapper();

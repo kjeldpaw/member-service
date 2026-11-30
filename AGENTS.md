@@ -1,6 +1,6 @@
 # member-service
 
-Quarkus service holding the membership register of Wandy Wha Rang, with a Helm
+Quarkus service holding the membership register of Wandy Hwa Rang, with a Helm
 chart in `charts/member-service`. It is deployed on k3s by the k3s repo.
 
 ## Agent skills

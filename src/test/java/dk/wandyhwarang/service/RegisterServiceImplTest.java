@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class RegisterServiceImplTest {
-    private static final String REALM = "wandywharang";
+    private static final String REALM = "wandyhwarang";
 
     @Mock
     Keycloak keycloak;
@@ -83,7 +83,7 @@ class RegisterServiceImplTest {
     void registerCreatesEnabledUserWithoutPasswordAndReturnsItsId() {
         final var userId = UUID.randomUUID().toString();
         final var response = response(Response.Status.CREATED);
-        when(response.getLocation()).thenReturn(URI.create("http://keycloak/admin/realms/wandywharang/users/" + userId));
+        when(response.getLocation()).thenReturn(URI.create("http://keycloak/admin/realms/wandyhwarang/users/" + userId));
         when(users.create(any())).thenReturn(response);
 
         assertEquals(userId, service.register(request()).await().indefinitely());
@@ -219,7 +219,7 @@ class RegisterServiceImplTest {
     @Test
     void roleIsTheHighestEffectiveRealmRole() {
         final var userId = UUID.randomUUID().toString();
-        when(realmLevelOf(userId).listEffective()).thenReturn(roles("default-roles-wandywharang", "member", "admin", "offline_access"));
+        when(realmLevelOf(userId).listEffective()).thenReturn(roles("default-roles-wandyhwarang", "member", "admin", "offline_access"));
 
         assertEquals(Optional.of(Role.ADMIN), service.role(userId).await().indefinitely());
     }
@@ -227,7 +227,7 @@ class RegisterServiceImplTest {
     @Test
     void roleOfUserWithOnlyDefaultRolesIsMember() {
         final var userId = UUID.randomUUID().toString();
-        when(realmLevelOf(userId).listEffective()).thenReturn(roles("default-roles-wandywharang", "member"));
+        when(realmLevelOf(userId).listEffective()).thenReturn(roles("default-roles-wandyhwarang", "member"));
 
         assertEquals(Optional.of(Role.MEMBER), service.role(userId).await().indefinitely());
     }
@@ -253,9 +253,9 @@ class RegisterServiceImplTest {
     void assigningAdminAddsInstructorAndAdmin() {
         final var userId = UUID.randomUUID().toString();
         final var realmLevel = realmLevelOf(userId);
-        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandywharang", "member"));
+        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandyhwarang", "member"));
         when(realmLevel.listAvailable()).thenReturn(roles("instructor", "admin", "offline_access"));
-        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandywharang"));
+        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandyhwarang"));
 
         service.assignRole(userId, Role.ADMIN).await().indefinitely();
 
@@ -269,9 +269,9 @@ class RegisterServiceImplTest {
     void assigningInstructorToAnAdminRemovesOnlyAdmin() {
         final var userId = UUID.randomUUID().toString();
         final var realmLevel = realmLevelOf(userId);
-        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandywharang", "member", "instructor", "admin"));
+        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandyhwarang", "member", "instructor", "admin"));
         when(realmLevel.listAvailable()).thenReturn(roles("offline_access"));
-        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandywharang", "instructor", "admin"));
+        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandyhwarang", "instructor", "admin"));
 
         service.assignRole(userId, Role.INSTRUCTOR).await().indefinitely();
 
@@ -301,9 +301,9 @@ class RegisterServiceImplTest {
     void assigningTheRoleAUserAlreadyHasChangesNothing() {
         final var userId = UUID.randomUUID().toString();
         final var realmLevel = realmLevelOf(userId);
-        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandywharang", "member", "instructor"));
+        when(realmLevel.listEffective()).thenReturn(roles("default-roles-wandyhwarang", "member", "instructor"));
         when(realmLevel.listAvailable()).thenReturn(roles("admin"));
-        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandywharang", "instructor"));
+        when(realmLevel.listAll()).thenReturn(roles("default-roles-wandyhwarang", "instructor"));
 
         service.assignRole(userId, Role.INSTRUCTOR).await().indefinitely();
 

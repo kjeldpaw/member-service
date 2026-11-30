@@ -1,21 +1,21 @@
 # Member Service
 
-Keeps the membership records of Wandy Wha Rang: its clubs, members, belts
+Keeps the membership records of Wandy Hwa Rang: its clubs, members, belts
 and graduations.
 
 ## Language
 
-**Wandy Wha Rang**:
-The Taekwondo organisation that the Clubs belong to. Written `wandywharang`
+**Wandy Hwa Rang**:
+The Taekwondo organisation that the Clubs belong to. Written `wandyhwarang`
 where spaces are not allowed.
-_Avoid_: Wandyhwarang, WandyHwarang
+_Avoid_: Wandy Wha Rang, wandywharang (an earlier misspelling)
 
 **Club**:
-A Taekwondo club within Wandy Wha Rang, such as Randers Taekwondo Klub.
+A Taekwondo club within Wandy Hwa Rang, such as Randers Taekwondo Klub.
 _Avoid_: Dojang, department
 
 **Member**:
-A person registered in Wandy Wha Rang who belongs to one or more Clubs.
+A person registered in Wandy Hwa Rang who belongs to one or more Clubs.
 Not the same as the `member` login role, which any person who can log in has.
 A Member may have a login, which is their email. A Member without a login,
 such as a child, has no email and is looked after by their Guardians.
@@ -39,7 +39,7 @@ without a Member record creates their Profile first.
 _Avoid_: Account, user data
 
 **Reference**:
-A Member's number in an outside register, either Wandy Wha Rang's or
+A Member's number in an outside register, either Wandy Hwa Rang's or
 Kukkiwon's.
 _Avoid_: Registration, ID
 

@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The people in wandywharang-realm.json and the Clubs their Member records sit in, so the access rules can be
+ * The people in wandyhwarang-realm.json and the Clubs their Member records sit in, so the access rules can be
  * exercised across shared and unshared Clubs:
  *
  * <ul>
@@ -27,11 +27,11 @@ public final class TestRealm {
     public static final UUID CLUB_B = UUID.fromString("6a1f0c3e-0d6b-4a43-9a4e-0000000000b2");
     public static final UUID CLUB_C = UUID.fromString("6a1f0c3e-0d6b-4a43-9a4e-0000000000c3");
 
-    public static final Person ADMIN = new Person("admin@wandywharang.dk", "admin", Set.of());
-    public static final Person INSTRUCTOR_AB = new Person("instructor@wandywharang.dk", "instructor", Set.of(CLUB_A, CLUB_B));
-    public static final Person INSTRUCTOR_C = new Person("instructor-c@wandywharang.dk", "instructor", Set.of(CLUB_C));
-    public static final Person MEMBER_A = new Person("member@wandywharang.dk", "member", Set.of(CLUB_A));
-    public static final Person MEMBER_BC = new Person("member-bc@wandywharang.dk", "member", Set.of(CLUB_B, CLUB_C));
+    public static final Person ADMIN = new Person("admin@wandyhwarang.dk", "admin", Set.of());
+    public static final Person INSTRUCTOR_AB = new Person("instructor@wandyhwarang.dk", "instructor", Set.of(CLUB_A, CLUB_B));
+    public static final Person INSTRUCTOR_C = new Person("instructor-c@wandyhwarang.dk", "instructor", Set.of(CLUB_C));
+    public static final Person MEMBER_A = new Person("member@wandyhwarang.dk", "member", Set.of(CLUB_A));
+    public static final Person MEMBER_BC = new Person("member-bc@wandyhwarang.dk", "member", Set.of(CLUB_B, CLUB_C));
 
     private static final Map<String, UUID> SUBJECTS = new ConcurrentHashMap<>();
     private static final Set<Person> MEMBERS = Set.of(INSTRUCTOR_AB, INSTRUCTOR_C, MEMBER_A, MEMBER_BC);

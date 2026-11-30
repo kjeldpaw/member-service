@@ -5,7 +5,7 @@
 {{- /* Quarkus reads quarkus.http.cors.origins as a comma-separated list of origins or /regexes/, so
      anything but one plain origin would allow more than the frontend. */}}
 {{- if not (regexMatch "^https?://[A-Za-z0-9.-]+(:[0-9]+)?$" $origin) }}
-{{- fail (printf "cors.allowedOrigin must be a single origin, scheme://host[:port] with no path, e.g. https://wandywharang.k3s.figge.dk; got %q" $origin) }}
+{{- fail (printf "cors.allowedOrigin must be a single origin, scheme://host[:port] with no path, e.g. https://wandyhwarang.dk; got %q" $origin) }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
