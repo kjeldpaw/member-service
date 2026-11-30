@@ -1,9 +1,7 @@
 package dk.wandyhwarang.service;
 
-import dk.wandyhwarang.TestData;
 import dk.wandyhwarang.api.Examiner;
-import dk.wandyhwarang.mapper.GraduationMapper;
-import dk.wandyhwarang.repository.MemberRepository;
+import dk.wandyhwarang.repository.ExaminerRepository;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,15 +26,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ExaminerServiceImplTest {
     @Mock
-    MemberRepository repository;
-    @Mock
-    GraduationMapper mapper;
+    ExaminerRepository repository;
 
     ExaminerServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ExaminerServiceImpl(repository, mapper);
+        service = new ExaminerServiceImpl(repository);
     }
 
     @ParameterizedTest
@@ -52,10 +49,8 @@ class ExaminerServiceImplTest {
 
     @Test
     void searchesForTheStrippedQueryAndReturnsAtMostTwentyExaminers() {
-        final var entity = TestData.member(TestData.club());
-        final var examiner = new Examiner(entity.getId(), "Hana", "Kim");
-        when(repository.searchByName("Hana Kim", 20)).thenReturn(Uni.createFrom().item(List.of(entity)));
-        when(mapper.map(entity)).thenReturn(examiner);
+        final var examiner = new Examiner(UUID.randomUUID(), "Hana", "Kim", false, null);
+        when(repository.searchByName("Hana Kim", 20)).thenReturn(Uni.createFrom().item(List.of(examiner)));
 
         assertEquals(List.of(examiner), service.search("  Hana Kim \t").await().indefinitely());
     }

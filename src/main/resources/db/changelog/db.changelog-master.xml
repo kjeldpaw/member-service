@@ -490,4 +490,48 @@
         <sql>ALTER TABLE guardians ADD CONSTRAINT guardians_not_self CHECK (member_id &lt;&gt; guardian_id)</sql>
     </changeSet>
 
+    <!-- External Examiners: people outside Wandy Hwa Rang who can examine Graduations. Not Members (ADR 0006), so
+         their own table, with no Club, login or Role. Names need not be unique. -->
+    <changeSet id="1.8.0-external-examiners" author="kjeldpaw">
+        <createTable tableName="external_examiners">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="first_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="affiliation" type="VARCHAR(255)"/>
+        </createTable>
+    </changeSet>
+
+    <!-- External Examiners examine Graduations next to Members (ADR 0006), so a second join table. Deleting a
+         Graduation drops its rows; an External Examiner on a Graduation cannot be deleted. -->
+    <changeSet id="1.8.0-graduation-external-examiners" author="kjeldpaw">
+        <createTable tableName="graduation_external_examiners">
+            <column name="graduation_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="external_examiner_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="graduation_external_examiners"
+                       columnNames="graduation_id, external_examiner_id"
+                       constraintName="pk_graduation_external_examiners"/>
+        <addForeignKeyConstraint baseTableName="graduation_external_examiners" baseColumnNames="graduation_id"
+                                 constraintName="fk_grad_ext_graduation"
+                                 referencedTableName="graduations" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="graduation_external_examiners"
+                                 baseColumnNames="external_examiner_id"
+                                 constraintName="fk_grad_ext_external_examiner"
+                                 referencedTableName="external_examiners" referencedColumnNames="id"/>
+        <createIndex tableName="graduation_external_examiners" indexName="graduation_external_examiners_examiner_idx">
+            <column name="external_examiner_id"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

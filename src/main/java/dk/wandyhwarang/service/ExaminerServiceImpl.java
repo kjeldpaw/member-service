@@ -1,8 +1,7 @@
 package dk.wandyhwarang.service;
 
 import dk.wandyhwarang.api.Examiner;
-import dk.wandyhwarang.mapper.GraduationMapper;
-import dk.wandyhwarang.repository.MemberRepository;
+import dk.wandyhwarang.repository.ExaminerRepository;
 import io.quarkus.hibernate.reactive.panache.common.WithSession;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -16,8 +15,7 @@ public class ExaminerServiceImpl implements ExaminerService {
     static final int MINIMUM_QUERY_LENGTH = 2;
     static final int MAXIMUM_RESULTS = 20;
 
-    private final MemberRepository repository;
-    private final GraduationMapper mapper;
+    private final ExaminerRepository repository;
 
     @Override
     @WithSession
@@ -26,7 +24,6 @@ public class ExaminerServiceImpl implements ExaminerService {
         if (text.length() < MINIMUM_QUERY_LENGTH) {
             return Uni.createFrom().failure(new QueryTooShortException(MINIMUM_QUERY_LENGTH));
         }
-        return repository.searchByName(text, MAXIMUM_RESULTS)
-                .map(members -> members.stream().map(mapper::map).toList());
+        return repository.searchByName(text, MAXIMUM_RESULTS);
     }
 }

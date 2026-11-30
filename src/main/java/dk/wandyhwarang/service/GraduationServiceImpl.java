@@ -4,11 +4,13 @@ import dk.wandyhwarang.api.CreateGraduationRequest;
 import dk.wandyhwarang.api.Member;
 import dk.wandyhwarang.api.UpdateGraduationRequest;
 import dk.wandyhwarang.entity.BeltEntity;
+import dk.wandyhwarang.entity.ExternalExaminerEntity;
 import dk.wandyhwarang.entity.GraduationEntity;
 import dk.wandyhwarang.entity.MemberEntity;
 import dk.wandyhwarang.mapper.GraduationMapper;
 import dk.wandyhwarang.mapper.MemberMapper;
 import dk.wandyhwarang.repository.BeltRepository;
+import dk.wandyhwarang.repository.ExternalExaminerRepository;
 import dk.wandyhwarang.repository.GraduationRepository;
 import dk.wandyhwarang.repository.MemberRepository;
 import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
@@ -20,6 +22,7 @@ import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -34,6 +37,7 @@ public class GraduationServiceImpl implements GraduationService {
     private final MemberRepository memberRepository;
     private final GraduationRepository repository;
     private final BeltRepository beltRepository;
+    private final ExternalExaminerRepository externalExaminerRepository;
     private final GraduationMapper mapper;
     private final MemberMapper memberMapper;
 
@@ -46,7 +50,7 @@ public class GraduationServiceImpl implements GraduationService {
                                 .chain(examiners -> {
                                     final var graduation = mapper.map(request);
                                     graduation.setBelt(belt);
-                                    graduation.setGraduatedBy(examiners);
+                                    examiners.assignTo(graduation);
                                     graduation.setPreviousGraduation(member.getGraduation());
                                     member.setGraduation(graduation);
                                     return repository.persist(graduation);
@@ -65,7 +69,7 @@ public class GraduationServiceImpl implements GraduationService {
                                     final var graduation = findGraduation(member, graduationId);
                                     mapper.map(request, graduation);
                                     graduation.setBelt(belt);
-                                    graduation.setGraduatedBy(examiners);
+                                    examiners.assignTo(graduation);
                                 }))))
                 .chain(memberRepository::fetchDetails)
                 .map(memberMapper::map);
@@ -96,19 +100,38 @@ public class GraduationServiceImpl implements GraduationService {
                 .onItem().ifNull().failWith(() -> new NotFoundException(String.format("Belt with id = %s not found", beltId)));
     }
 
-    private Uni<Set<MemberEntity>> findExaminers(Set<UUID> ids) {
+    /**
+     * Looks each id up among the Members first, then among the External Examiners (ADR 0006).
+     */
+    private Uni<Examiners> findExaminers(Set<UUID> ids) {
         if (ids.isEmpty()) {
-            return Uni.createFrom().item(new HashSet<>());
+            return Uni.createFrom().item(new Examiners(new HashSet<>(), new HashSet<>()));
         }
         return memberRepository.list("id in ?1", ids)
-                .map(Unchecked.function(examiners -> {
-                    if (examiners.size() != ids.size()) {
-                        final var unknown = new HashSet<>(ids);
-                        examiners.forEach(examiner -> unknown.remove(examiner.getId()));
-                        throw new BadRequestException(String.format("Examiners with ids = %s not found", unknown));
-                    }
-                    return new HashSet<>(examiners);
-                }));
+                .chain(members -> {
+                    final var rest = new HashSet<>(ids);
+                    members.forEach(member -> rest.remove(member.getId()));
+                    final Uni<List<ExternalExaminerEntity>> externals = rest.isEmpty()
+                            ? Uni.createFrom().item(List.of())
+                            : externalExaminerRepository.list("id in ?1", rest);
+                    return externals.map(Unchecked.function(found -> {
+                        found.forEach(examiner -> rest.remove(examiner.getId()));
+                        if (!rest.isEmpty()) {
+                            throw new BadRequestException(String.format("Examiners with ids = %s not found", rest));
+                        }
+                        return new Examiners(new HashSet<>(members), new HashSet<>(found));
+                    }));
+                });
+    }
+
+    /**
+     * The Examiners of a Graduation: Members and External Examiners, kept in a join table each.
+     */
+    private record Examiners(Set<MemberEntity> members, Set<ExternalExaminerEntity> externals) {
+        void assignTo(GraduationEntity graduation) {
+            graduation.setGraduatedBy(members);
+            graduation.setExternalExaminers(externals);
+        }
     }
 
     private static GraduationEntity findGraduation(MemberEntity member, UUID graduationId) {

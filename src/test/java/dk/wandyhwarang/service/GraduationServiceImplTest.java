@@ -10,6 +10,7 @@ import dk.wandyhwarang.entity.MemberEntity;
 import dk.wandyhwarang.mapper.GraduationMapper;
 import dk.wandyhwarang.mapper.MemberMapper;
 import dk.wandyhwarang.repository.BeltRepository;
+import dk.wandyhwarang.repository.ExternalExaminerRepository;
 import dk.wandyhwarang.repository.GraduationRepository;
 import dk.wandyhwarang.repository.MemberRepository;
 import io.smallrye.mutiny.Uni;
@@ -48,6 +49,8 @@ class GraduationServiceImplTest {
     @Mock
     BeltRepository beltRepository;
     @Mock
+    ExternalExaminerRepository externalExaminerRepository;
+    @Mock
     GraduationMapper mapper;
     @Mock
     MemberMapper memberMapper;
@@ -60,7 +63,8 @@ class GraduationServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new GraduationServiceImpl(memberAccess, memberRepository, repository, beltRepository, mapper, memberMapper);
+        service = new GraduationServiceImpl(memberAccess, memberRepository, repository, beltRepository,
+                externalExaminerRepository, mapper, memberMapper);
         member = TestData.member(TestData.club());
         examiner = TestData.member(member.getClubs().iterator().next());
         belt = TestData.belt();
@@ -124,6 +128,7 @@ class GraduationServiceImplTest {
         final var unknown = UUID.randomUUID();
         final var request = createRequest(belt.getId(), Set.of(unknown));
         when(memberRepository.list("id in ?1", Set.of(unknown))).thenReturn(Uni.createFrom().item(List.of()));
+        when(externalExaminerRepository.list("id in ?1", Set.of(unknown))).thenReturn(Uni.createFrom().item(List.of()));
 
         final var failure = assertThrows(BadRequestException.class,
                 () -> service.create(member.getId(), request).await().indefinitely());
