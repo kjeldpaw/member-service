@@ -490,4 +490,21 @@
         <sql>ALTER TABLE guardians ADD CONSTRAINT guardians_not_self CHECK (member_id &lt;&gt; guardian_id)</sql>
     </changeSet>
 
+    <!-- External Examiners: people outside Wandy Hwa Rang who can examine Graduations. Not Members (ADR 0006), so
+         their own table, with no Club, login or Role. Names need not be unique. -->
+    <changeSet id="1.8.0-external-examiners" author="kjeldpaw">
+        <createTable tableName="external_examiners">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="first_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="affiliation" type="VARCHAR(255)"/>
+        </createTable>
+    </changeSet>
+
 </databaseChangeLog>
