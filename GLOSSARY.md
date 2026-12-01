@@ -40,6 +40,14 @@ themselves. Everyone who can log in should be a Member; someone who logs in
 without a Member record creates their Profile first.
 _Avoid_: Account, user data
 
+**Setup Email**:
+The email a Member gets when they are given a login, which lets them set
+their password and confirm their email address, and then links back to the
+app. Its link expires, so an Admin, or an Instructor for the Members of
+their own Clubs, can send it again at any time while the Member has a
+login. A Guardian cannot send it again.
+_Avoid_: Invite, welcome email, activation email
+
 **Reference**:
 A Member's number in an outside register, either Wandy Hwa Rang's or
 Kukkiwon's.
