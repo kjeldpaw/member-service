@@ -1,6 +1,7 @@
 package dk.wandyhwarang;
 
 import dk.wandyhwarang.api.ErrorMessage;
+import dk.wandyhwarang.service.AlreadyActiveException;
 import dk.wandyhwarang.service.AlreadyExistsException;
 import dk.wandyhwarang.service.ExaminesGraduationException;
 import dk.wandyhwarang.service.HasLoginException;
@@ -41,6 +42,11 @@ public class ExceptionMappers {
 
     @ServerExceptionMapper
     public Response noLogin(NoLoginException exception) {
+        return conflict(exception);
+    }
+
+    @ServerExceptionMapper
+    public Response alreadyActive(AlreadyActiveException exception) {
         return conflict(exception);
     }
 

@@ -79,6 +79,14 @@ public interface MemberService {
     Uni<Member> giveLogin(UUID id, String email);
 
     /**
+     * Makes a Former Member Active again, keeping their id, Clubs and history. With an email they are given a login
+     * with it, as by {@link #giveLogin}; without one they are Active without a login, and their email is cleared. Open
+     * to those who may edit the Member. A conflict if the Member is already Active, or another Member or Keycloak user
+     * has the email; then nothing changes.
+     */
+    Uni<Member> makeActive(UUID id, String email);
+
+    /**
      * Sends the Member's Setup Email again, which after setup works as a password reset. Open to those who may edit the
      * Member. A conflict if the Member has no login. A Keycloak failure, such as a linked Keycloak user that no longer
      * exists, fails with {@link RegisterException}.
