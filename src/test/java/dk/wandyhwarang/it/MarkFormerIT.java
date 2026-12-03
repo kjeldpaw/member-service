@@ -230,6 +230,19 @@ class MarkFormerIT {
     }
 
     @Test
+    void anAnonymousCallerIsUnauthorizedAndTheMemberStaysActive() {
+        final var id = register(newEmail(), CLUB_A);
+
+        given().post(MEMBER + "/former", id).then().statusCode(401);
+
+        given()
+                .auth().oauth2(TestRealm.ADMIN.token())
+                .get(MEMBER, id)
+                .then().statusCode(200)
+                .body("status", equalTo("ACTIVE"));
+    }
+
+    @Test
     void markingAnUnknownMemberIsNotFound() {
         markFormer(TestRealm.ADMIN.token(), UUID.randomUUID()).statusCode(404);
     }

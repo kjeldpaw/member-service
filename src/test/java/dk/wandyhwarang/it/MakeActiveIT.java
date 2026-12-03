@@ -100,6 +100,21 @@ class MakeActiveIT {
     }
 
     @Test
+    void aBlankEmailCountsAsNoneSoTheFormerMemberBecomesActiveWithoutALogin() {
+        final var contact = MemberRequests.newEmail();
+        final var id = addFormer(contact, CLUB_A);
+        final var users = KeycloakTestSupport.userCount();
+
+        makeActive(TestRealm.ADMIN.token(), id, Map.of("email", " "))
+                .statusCode(200)
+                .body("status", equalTo("ACTIVE"))
+                .body("email", nullValue())
+                .body("$", not(hasKey("setupEmailSent")));
+
+        assertEquals(users, KeycloakTestSupport.userCount());
+    }
+
+    @Test
     void theEmailTheyKeptToBeReachedByCanBecomeTheirLogin() {
         final var email = MemberRequests.newEmail();
         final var id = addFormer(email, CLUB_A);
@@ -175,6 +190,23 @@ class MakeActiveIT {
         given()
                 .auth().oauth2(TestRealm.ADMIN.token())
                 .get(MEMBERS + "/{id}", outside)
+                .then().statusCode(200)
+                .body("status", equalTo("FORMER"));
+    }
+
+    @Test
+    void anAnonymousCallerIsUnauthorizedAndTheMemberStaysFormer() {
+        final var id = addFormer(null, CLUB_A);
+
+        given().post(MEMBERS + "/{id}/active", id).then().statusCode(401);
+        given()
+                .contentType("application/json").body(Map.of("email", MemberRequests.newEmail()))
+                .post(MEMBERS + "/{id}/active", id)
+                .then().statusCode(401);
+
+        given()
+                .auth().oauth2(TestRealm.ADMIN.token())
+                .get(MEMBERS + "/{id}", id)
                 .then().statusCode(200)
                 .body("status", equalTo("FORMER"));
     }

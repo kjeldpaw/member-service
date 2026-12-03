@@ -14,8 +14,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Gives a Member without a login their own login, whoever may do so (ADR 0004), and changes the email of a Member's
- * login. The Member keeps their id, so their Clubs, Graduations, References and Guardians stay theirs.
+ * Gives a Member without a login their own login, whoever may do so (ADR 0004), changes the email of a Member's login,
+ * and takes the login away from a Member made Former or gives one to a Member made Active again (ADR 0007). The Member
+ * keeps their id, so their Clubs, Graduations, References and Guardians stay theirs.
  */
 @JBossLog
 @RequestScoped
@@ -42,10 +43,10 @@ public class MemberLogins {
         if (member.hasLogin()) {
             return Uni.createFrom().failure(new HasLoginException(member.getId()));
         }
-        if (member.isFormer()) {
-            return Uni.createFrom().failure(new FormerMemberException(member.getId(), "they can't be given a login"));
-        }
-        return login(member, email, () -> {}, map);
+        return Uni.createFrom().item(member)
+                .invoke(it -> MemberStatuses.require(it, MemberStatus.ACTIVE,
+                        id -> new FormerMemberException(id, "be given a login")))
+                .chain(it -> login(it, email, map));
     }
 
     /**
@@ -59,7 +60,7 @@ public class MemberLogins {
      */
     public Uni<Member> makeActive(MemberEntity member, String email, Function<MemberEntity, Uni<Member>> map) {
         if (email != null) {
-            return login(member, email, () -> member.setStatus(MemberStatus.ACTIVE), map);
+            return login(member, email, map);
         }
         return transactions.run(() -> {
             member.setStatus(MemberStatus.ACTIVE);
@@ -69,20 +70,31 @@ public class MemberLogins {
     }
 
     /**
-     * Creates the Keycloak user and links the Member to it, applying the other changes in the same transaction. See
-     * {@link #give}.
+     * Marks the Member Former and takes away their login, if they have one (ADR 0007). The database changes are flushed
+     * before the Keycloak user is deleted, so a change the database refuses never deletes the login. If Keycloak fails
+     * to delete it, this fails, so the caller's transaction rolls back and the Member is never Former while their login
+     * survives. Call this within a transaction.
      */
-    private Uni<Member> login(MemberEntity member, String email, Runnable alsoChange,
-                              Function<MemberEntity, Uni<Member>> map) {
+    public Uni<MemberEntity> makeFormer(MemberEntity member) {
+        final var login = member.getKeycloakUserId();
+        member.setStatus(MemberStatus.FORMER);
+        member.setKeycloakUserId(null);
+        return flush(member)
+                .call(() -> login == null
+                        ? Uni.createFrom().voidItem()
+                        : registerService.unregister(login.toString()));
+    }
+
+    /**
+     * Creates the Keycloak user and links the Member to it, see {@link #give}. The link makes a Former Member Active.
+     */
+    private Uni<Member> login(MemberEntity member, String email, Function<MemberEntity, Uni<Member>> map) {
         // Concurrent requests can all pass this check; the database constraints are the backstop, see link.
-        return requireUnusedByOthers(member, email)
+        return requireUnused(member, email)
                 .chain(() -> registerService.register(email, member.getFirstName(), member.getLastName()))
-                .chain(userId -> transactions.run(() -> {
-                            alsoChange.run();
-                            return link(member, email, UUID.fromString(userId))
-                                    .chain(repository::fetchDetails)
-                                    .chain(map::apply);
-                        })
+                .chain(userId -> transactions.run(() -> link(member, email, UUID.fromString(userId))
+                                .chain(repository::fetchDetails)
+                                .chain(map::apply))
                         .onFailure().call(() -> bestEffort(registerService.unregister(userId),
                                 "Could not remove Keycloak user %s", userId))
                         .chain(linked -> sendSetupEmail(userId).map(linked::withSetupEmailSent)));
@@ -116,7 +128,7 @@ public class MemberLogins {
         }
         final var userId = member.getKeycloakUserId().toString();
         // Concurrent requests can all pass this check; the database constraints are the backstop, see flush.
-        return requireUnused(email)
+        return requireUnused(member, email)
                 .chain(() -> registerService.changeEmail(userId, email))
                 .chain(before -> transactions.run(() -> {
                             member.setEmail(email);
@@ -130,12 +142,15 @@ public class MemberLogins {
 
     /**
      * A Former Member has no login, so their email is only a contact address (ADR 0007): it is set as it is, with no
-     * Keycloak user and nothing to verify, and no email, or a blank one, clears it. One that another Member has is a
-     * conflict.
+     * Keycloak user and nothing to verify. No email leaves it as it is, and a blank one clears it. One that another
+     * Member has is a conflict.
      */
     private Uni<Member> changeContactEmail(MemberEntity member, String email, Supplier<Uni<Member>> update) {
-        final var contact = email == null || email.isBlank() ? null : email;
-        final var unused = contact == null ? Uni.createFrom().voidItem() : requireUnusedByOthers(member, contact);
+        if (email == null) {
+            return transactions.run(update);
+        }
+        final var contact = email.isBlank() ? null : email;
+        final var unused = contact == null ? Uni.createFrom().voidItem() : requireUnused(member, contact);
         // Concurrent requests can all pass this check; the database constraints are the backstop, see flush.
         return unused.chain(() -> transactions.run(() -> {
             member.setEmail(contact);
@@ -163,9 +178,10 @@ public class MemberLogins {
     }
 
     /**
-     * Fails with {@link AlreadyExistsException} if a Member other than this one has the email.
+     * Fails with {@link AlreadyExistsException} if a Member other than this one has the email. The Member's own row
+     * doesn't count, so a Former Member's contact email can become their login.
      */
-    private Uni<Void> requireUnusedByOthers(MemberEntity member, String email) {
+    private Uni<Void> requireUnused(MemberEntity member, String email) {
         return repository.findByEmail(email)
                 .onItem().ifNotNull().transform(other -> other.getId().equals(member.getId()) ? null : other)
                 .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(email))
@@ -173,18 +189,10 @@ public class MemberLogins {
     }
 
     /**
-     * Fails with {@link AlreadyExistsException} if a Member has the email.
-     */
-    private Uni<Void> requireUnused(String email) {
-        return repository.findByEmail(email)
-                .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(email))
-                .replaceWithVoid();
-    }
-
-    /**
-     * Stores the link, so the Member can be given a login.
+     * Stores the link, so the Member can be given a login. A Member with a login is Active.
      */
     private Uni<MemberEntity> link(MemberEntity member, String email, UUID keycloakUserId) {
+        member.setStatus(MemberStatus.ACTIVE);
         member.setEmail(email);
         member.setKeycloakUserId(keycloakUserId);
         return flush(member);

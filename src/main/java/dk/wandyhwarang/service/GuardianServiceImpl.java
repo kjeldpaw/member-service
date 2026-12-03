@@ -1,6 +1,7 @@
 package dk.wandyhwarang.service;
 
 import dk.wandyhwarang.api.Member;
+import dk.wandyhwarang.api.MemberStatus;
 import dk.wandyhwarang.api.UpdateProfileRequest;
 import dk.wandyhwarang.mapper.MemberMapper;
 import dk.wandyhwarang.repository.MemberRepository;
@@ -31,11 +32,8 @@ public class GuardianServiceImpl implements GuardianService {
     @Override
     public Uni<Member> link(UUID id, String email) {
         return memberAccess.findForGuardianChange(id)
-                .invoke(Unchecked.consumer(member -> {
-                    if (member.isFormer()) {
-                        throw new FormerMemberException(member.getId(), "they have no Guardian");
-                    }
-                }))
+                .invoke(member -> MemberStatuses.require(member, MemberStatus.ACTIVE,
+                        memberId -> new FormerMemberException(memberId, "be looked after by a Guardian")))
                 .chain(repository::fetchDetails)
                 .chain(member -> repository.findByEmail(email)
                         .onItem().ifNull().failWith(() -> new NotFoundException(
@@ -44,9 +42,8 @@ public class GuardianServiceImpl implements GuardianService {
                             if (guardian.getId().equals(member.getId())) {
                                 throw new BadRequestException("A Member can't be their own Guardian");
                             }
-                            if (guardian.isFormer()) {
-                                throw new FormerMemberException(guardian.getId(), "they are no Guardian");
-                            }
+                            MemberStatuses.require(guardian, MemberStatus.ACTIVE,
+                                    guardianId -> new FormerMemberException(guardianId, "be a Guardian"));
                             member.getGuardians().add(guardian);
                             return member;
                         })))
