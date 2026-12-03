@@ -50,7 +50,7 @@ class SetupEmailSentIT {
                 .then().statusCode(201)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -62,7 +62,7 @@ class SetupEmailSentIT {
                 .statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -74,7 +74,7 @@ class SetupEmailSentIT {
                 .statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -90,7 +90,7 @@ class SetupEmailSentIT {
                 .then().statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test

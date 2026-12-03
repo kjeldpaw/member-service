@@ -45,7 +45,7 @@ class ResendSetupEmailIT {
 
         sendSetupEmail(TestRealm.ADMIN.token(), person.memberId()).statusCode(204);
 
-        assertEquals(person.email(), Mailpit.setupEmailTo(person.email()).to());
+        assertEquals(person.email(), Mailpit.setupEmailTo(person.email()).assertLinksBackToTheApp().to());
     }
 
     @Test
@@ -54,7 +54,7 @@ class ResendSetupEmailIT {
 
         sendSetupEmail(TestRealm.INSTRUCTOR_AB.token(), person.memberId()).statusCode(204);
 
-        assertEquals(person.email(), Mailpit.setupEmailTo(person.email()).to());
+        assertEquals(person.email(), Mailpit.setupEmailTo(person.email()).assertLinksBackToTheApp().to());
     }
 
     @Test
@@ -63,7 +63,7 @@ class ResendSetupEmailIT {
 
         sendSetupEmail(TestRealm.INSTRUCTOR_AB.token(), admin.memberId()).statusCode(204);
 
-        assertEquals(admin.email(), Mailpit.setupEmailTo(admin.email()).to());
+        assertEquals(admin.email(), Mailpit.setupEmailTo(admin.email()).assertLinksBackToTheApp().to());
     }
 
     @Test
