@@ -4,6 +4,12 @@
   "sslRequired": "external",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
+  "smtpServer": {
+    "host": "host.testcontainers.internal",
+    "port": "31025",
+    "from": "noreply@wandyhwarang.dk",
+    "fromDisplayName": "Wandy Hwa Rang"
+  },
   "roles": {
     "realm": [
       {
@@ -51,6 +57,20 @@
       ],
       "webOrigins": [
         "http://localhost:8080"
+      ]
+    },
+    {
+      "clientId": "wandyhwarang-frontend",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
       ]
     }
   ],
