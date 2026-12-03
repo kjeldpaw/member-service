@@ -1,5 +1,7 @@
 package dk.wandyhwarang.it;
 
+import io.restassured.response.ValidatableResponse;
+
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -7,7 +9,7 @@ import java.util.UUID;
 import static io.restassured.RestAssured.given;
 
 /**
- * Builds the requests the integration tests use to register Members over the API.
+ * Builds and sends the requests the integration tests use to create Members and give them logins over the API.
  */
 public final class MemberRequests {
 
@@ -47,6 +49,31 @@ public final class MemberRequests {
                 "lastName", "Lee",
                 "address", Map.of("street", "Main Street 1", "city", "Aarhus", "zipCode", "8000"),
                 "email", email);
+    }
+
+    /**
+     * Creates a Member without a login over the API as an Admin.
+     *
+     * @return the new Member's id
+     */
+    public static String createWithoutLogin(UUID club) {
+        return given()
+                .auth().oauth2(TestRealm.ADMIN.token())
+                .contentType("application/json").body(memberBodyWithoutEmail(club))
+                .post("/api/v1/members")
+                .then().statusCode(201)
+                .extract().path("id");
+    }
+
+    /**
+     * Gives the Member a login with the email, as whoever the token belongs to.
+     */
+    public static ValidatableResponse giveLogin(String token, String id, String email) {
+        return given()
+                .auth().oauth2(token)
+                .contentType("application/json").body(Map.of("email", email))
+                .post("/api/v1/members/{id}/login", id)
+                .then();
     }
 
     /**
