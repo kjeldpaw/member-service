@@ -49,7 +49,7 @@ class ExaminerServiceImplTest {
 
     @Test
     void searchesForTheStrippedQueryAndReturnsAtMostTwentyExaminers() {
-        final var examiner = new Examiner(UUID.randomUUID(), "Hana", "Kim", false, null);
+        final var examiner = new Examiner(UUID.randomUUID(), "Hana", "Kim", false, null, false);
         when(repository.searchByName("Hana Kim", 20)).thenReturn(Uni.createFrom().item(List.of(examiner)));
 
         assertEquals(List.of(examiner), service.search("  Hana Kim \t").await().indefinitely());

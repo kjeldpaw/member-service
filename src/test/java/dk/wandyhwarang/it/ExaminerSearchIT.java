@@ -261,6 +261,7 @@ class ExaminerSearchIT {
         examiner.put("lastName", lastName);
         examiner.put("external", external);
         examiner.put("affiliation", affiliation);
+        examiner.put("former", false);
         return examiner;
     }
 
