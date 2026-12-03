@@ -12,6 +12,7 @@ import dk.wandyhwarang.api.UpdateReferenceRequest;
 import dk.wandyhwarang.service.AlreadyExistsException;
 import dk.wandyhwarang.service.GraduationService;
 import dk.wandyhwarang.service.MemberService;
+import dk.wandyhwarang.service.NoLoginException;
 import dk.wandyhwarang.service.ReferenceService;
 import dk.wandyhwarang.service.RegisterException;
 import io.quarkus.test.InjectMock;
@@ -406,6 +407,55 @@ class MemberResourceTest {
     void updateRoleWithoutBodyIsBadRequest() {
         given().contentType("application/json").put("/{id}/role", MEMBER_ID)
                 .then().statusCode(400);
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @TestSecurity(user = "instructor", roles = "instructor")
+    void sendSetupEmailAnswersNoContent() {
+        when(memberService.sendSetupEmail(MEMBER_ID)).thenReturn(Uni.createFrom().voidItem());
+
+        given().post("/{id}/setup-email", MEMBER_ID)
+                .then().statusCode(204);
+        verify(memberService).sendSetupEmail(MEMBER_ID);
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "admin")
+    void sendSetupEmailToAMemberWithoutALoginIsAConflict() {
+        when(memberService.sendSetupEmail(MEMBER_ID)).thenReturn(Uni.createFrom().failure(new NoLoginException(MEMBER_ID)));
+
+        given().post("/{id}/setup-email", MEMBER_ID)
+                .then().statusCode(409)
+                .contentType("application/json")
+                .body("message", equalTo("Member with id = " + MEMBER_ID + " has no login"));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "admin")
+    void sendSetupEmailToAKeycloakUserThatNoLongerExistsIsBadGateway() {
+        when(memberService.sendSetupEmail(MEMBER_ID)).thenReturn(Uni.createFrom().failure(new RegisterException(404, "HTTP 404 Not Found")));
+
+        given().post("/{id}/setup-email", MEMBER_ID)
+                .then().statusCode(502)
+                .body("message", equalTo("Keycloak refused the request (404)"));
+    }
+
+    @Test
+    @TestSecurity(user = "admin", roles = "admin")
+    void sendSetupEmailThatKeycloakFailsIsBadGateway() {
+        when(memberService.sendSetupEmail(MEMBER_ID)).thenReturn(Uni.createFrom().failure(new RegisterException(500, "HTTP 500 Internal Server Error")));
+
+        given().post("/{id}/setup-email", MEMBER_ID)
+                .then().statusCode(502)
+                .body("message", equalTo("Keycloak refused the request (500)"));
+    }
+
+    @Test
+    @TestSecurity(user = "member", roles = "member")
+    void sendSetupEmailIsNotAllowedForMembers() {
+        given().post("/{id}/setup-email", MEMBER_ID)
+                .then().statusCode(403);
         verifyNoInteractions(memberService);
     }
 }

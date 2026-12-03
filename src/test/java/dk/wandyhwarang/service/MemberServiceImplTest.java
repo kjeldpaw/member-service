@@ -519,4 +519,45 @@ class MemberServiceImplTest {
         assertThrows(BadRequestException.class, () -> service.create(request).await().indefinitely());
         verifyNoInteractions(registerService, repository);
     }
+
+    @Test
+    void sendSetupEmailSendsItAgainToTheKeycloakUserOfAnEditableMember() {
+        final var entity = TestData.member(club);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+        when(registerService.sendSetupEmail(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().voidItem());
+
+        service.sendSetupEmail(entity.getId()).await().indefinitely();
+
+        verify(registerService).sendSetupEmail(entity.getKeycloakUserId().toString());
+    }
+
+    @Test
+    void sendSetupEmailToAMemberWithoutALoginIsRefusedAndNeverReachesKeycloak() {
+        final var entity = TestData.member(club);
+        entity.setKeycloakUserId(null);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+
+        assertThrows(NoLoginException.class, () -> service.sendSetupEmail(entity.getId()).await().indefinitely());
+        verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void sendSetupEmailFailsWhenTheKeycloakUserNoLongerExists() {
+        final var entity = TestData.member(club);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+        when(registerService.sendSetupEmail(entity.getKeycloakUserId().toString()))
+                .thenReturn(Uni.createFrom().failure(new RegisterException(404, "HTTP 404 Not Found")));
+
+        final var failure = assertThrows(RegisterException.class, () -> service.sendSetupEmail(entity.getId()).await().indefinitely());
+        assertEquals(404, failure.keycloakStatus());
+    }
+
+    @Test
+    void sendSetupEmailToAForbiddenMemberNeverReachesKeycloak() {
+        final var id = UUID.randomUUID();
+        when(memberAccess.findEditable(id)).thenReturn(Uni.createFrom().failure(new ForbiddenException()));
+
+        assertThrows(ForbiddenException.class, () -> service.sendSetupEmail(id).await().indefinitely());
+        verifyNoInteractions(registerService);
+    }
 }

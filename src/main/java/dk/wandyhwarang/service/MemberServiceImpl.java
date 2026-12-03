@@ -210,6 +210,22 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
+     * A Member without a login has no Keycloak user to send it to, so it is refused. Unlike the Setup Email sent when a
+     * login is given, a failure to send fails the request: sending it is all the request does.
+     */
+    @WithSession
+    @Override
+    public Uni<Void> sendSetupEmail(UUID id) {
+        return memberAccess.findEditable(id)
+                .invoke(Unchecked.consumer(member -> {
+                    if (!member.hasLogin()) {
+                        throw new NoLoginException(id);
+                    }
+                }))
+                .chain(member -> registerService.sendSetupEmail(member.getKeycloakUserId().toString()));
+    }
+
+    /**
      * A new Keycloak user already has the lowest Role through the realm's default roles.
      */
     private Uni<Void> assignRole(String userId, Role role) {
