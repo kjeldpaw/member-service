@@ -18,6 +18,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.unchecked.Unchecked;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.jbosslog.JBossLog;
@@ -134,6 +135,11 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public Uni<Member> update(UUID id, UpdateMemberRequest request) {
         return memberAccess.findEditable(id)
+                .invoke(Unchecked.consumer(member -> {
+                    if (MemberLogins.changesEmail(member, request.email()) && memberAccess.isOwn(member)) {
+                        throw new ForbiddenException("You may not change your own email: another Admin does that");
+                    }
+                }))
                 .chain(member -> logins.changeEmail(member, request.email(), () -> {
                     mapper.map(request, member);
                     return repository.fetchDetails(member).map(mapper::map);

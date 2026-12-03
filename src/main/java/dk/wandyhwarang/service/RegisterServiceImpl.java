@@ -116,16 +116,11 @@ public class RegisterServiceImpl implements RegisterService {
     }
 
     /**
-     * Every Setup Email asks for both actions, even when the email is already verified, and carries the configured
-     * lifespan, client and redirect, so no caller passes its own.
+     * Every Setup Email asks for both actions, even when the email is already verified.
      */
     @Override
     public Uni<Void> sendSetupEmail(String userId) {
-        return blocking(() -> {
-            users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
-                    Math.toIntExact(setupEmail.lifespan().toSeconds()), SETUP_ACTIONS);
-            return null;
-        });
+        return executeActionsEmail(userId, SETUP_ACTIONS);
     }
 
     /**
@@ -138,31 +133,57 @@ public class RegisterServiceImpl implements RegisterService {
             final var resource = users().get(userId);
             final var user = resource.toRepresentation();
             final var before = new KeycloakLogin(user.getUsername(), user.getEmail(), Boolean.TRUE.equals(user.isEmailVerified()));
-            user.setUsername(email);
-            user.setEmail(email);
-            user.setEmailVerified(false);
             try {
-                updateEmail(resource, user);
+                setLogin(resource, user, new KeycloakLogin(email, email, false));
             } catch (WebApplicationException e) {
                 if (!isReadOnlyUsername(e)) {
                     throw e;
                 }
-                user.setUsername(before.username());
-                updateEmail(resource, user);
+                setLogin(resource, user, new KeycloakLogin(before.username(), email, false));
             }
             return before;
         });
     }
 
+    @Override
+    public Uni<Void> restoreLogin(String userId, KeycloakLogin login) {
+        return blocking(() -> {
+            final var resource = users().get(userId);
+            setLogin(resource, resource.toRepresentation(), login);
+            return null;
+        });
+    }
+
+    @Override
+    public Uni<Void> sendVerifyEmail(String userId) {
+        return executeActionsEmail(userId, VERIFY_ACTIONS);
+    }
+
+    @Override
+    public Uni<Void> unregister(String userId) {
+        return blocking(() -> {
+            try (final var response = users().delete(userId)) {
+                if (response.getStatus() != 204 && response.getStatus() != 404) {
+                    throw new RegisterException(response.getStatus(), response.getStatusInfo().getReasonPhrase());
+                }
+            }
+            return null;
+        });
+    }
+
     /**
-     * Updates the user, failing with {@link AlreadyExistsException} if another user has their email or username.
+     * Gives the user the login and saves them, failing with {@link AlreadyExistsException} if another user has its
+     * email or username.
      */
-    private static void updateEmail(UserResource resource, UserRepresentation user) {
+    private static void setLogin(UserResource resource, UserRepresentation user, KeycloakLogin login) {
+        user.setUsername(login.username());
+        user.setEmail(login.email());
+        user.setEmailVerified(login.emailVerified());
         try {
             resource.update(user);
         } catch (WebApplicationException e) {
             if (e.getResponse().getStatus() == 409) {
-                throw new AlreadyExistsException(user.getEmail());
+                throw new AlreadyExistsException(login.email());
             }
             throw e;
         }
@@ -176,36 +197,14 @@ public class RegisterServiceImpl implements RegisterService {
         return "username".equals(error.getField()) && READ_ONLY_ATTRIBUTE.equals(error.getErrorMessage());
     }
 
-    @Override
-    public Uni<Void> restoreLogin(String userId, KeycloakLogin login) {
-        return blocking(() -> {
-            final var resource = users().get(userId);
-            final var user = resource.toRepresentation();
-            user.setUsername(login.username());
-            user.setEmail(login.email());
-            user.setEmailVerified(login.emailVerified());
-            resource.update(user);
-            return null;
-        });
-    }
-
-    @Override
-    public Uni<Void> sendVerifyEmail(String userId) {
+    /**
+     * Emails the user a link for the actions, with the configured lifespan, client and redirect, so no caller passes
+     * its own.
+     */
+    private Uni<Void> executeActionsEmail(String userId, List<String> actions) {
         return blocking(() -> {
             users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
-                    Math.toIntExact(setupEmail.lifespan().toSeconds()), VERIFY_ACTIONS);
-            return null;
-        });
-    }
-
-    @Override
-    public Uni<Void> unregister(String userId) {
-        return blocking(() -> {
-            try (final var response = users().delete(userId)) {
-                if (response.getStatus() != 204 && response.getStatus() != 404) {
-                    throw new RegisterException(response.getStatus(), response.getStatusInfo().getReasonPhrase());
-                }
-            }
+                    Math.toIntExact(setupEmail.lifespan().toSeconds()), actions);
             return null;
         });
     }

@@ -4,7 +4,6 @@ import dk.wandyhwarang.api.Member;
 import dk.wandyhwarang.entity.MemberEntity;
 import dk.wandyhwarang.repository.MemberRepository;
 import io.smallrye.mutiny.Uni;
-import io.smallrye.mutiny.unchecked.Unchecked;
 import jakarta.enterprise.context.RequestScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.jbosslog.JBossLog;
@@ -43,21 +42,19 @@ public class MemberLogins {
             return Uni.createFrom().failure(new HasLoginException(member.getId()));
         }
         // Concurrent requests can all pass this check; the database constraints are the backstop, see link.
-        return repository.findByEmail(email)
-                .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(email))
+        return requireUnused(email)
                 .chain(() -> registerService.register(email, member.getFirstName(), member.getLastName()))
                 .chain(userId -> transactions.run(() -> link(member, email, UUID.fromString(userId))
                                 .chain(repository::fetchDetails)
                                 .chain(map::apply))
-                        .onFailure().call(() -> registerService.unregister(userId)
-                                .onFailure().invoke(e -> log.warnf(e, "Could not remove Keycloak user %s", userId))
-                                .onFailure().recoverWithNull())
+                        .onFailure().call(() -> bestEffort(registerService.unregister(userId),
+                                "Could not remove Keycloak user %s", userId))
                         .chain(linked -> sendSetupEmail(userId).map(linked::withSetupEmailSent)));
     }
 
     /**
      * Changes the Member's email to the new one, in their Keycloak user too, and runs the rest of the update in the
-     * same transaction. With no new email, or the one they have, it only runs the update. A Member without a login
+     * same transaction. With no new email, or the one they have in any case, it only runs the update. A Member without a login
      * has no email to change: they are given a login instead, so a new email for them is a conflict, as is one that
      * another Member or Keycloak user has.
      * <p>
@@ -71,29 +68,32 @@ public class MemberLogins {
      *               transaction
      */
     public Uni<Member> changeEmail(MemberEntity member, String email, Supplier<Uni<Member>> update) {
-        if (email == null || email.equals(member.getEmail())) {
+        if (!changesEmail(member, email)) {
             return transactions.run(update);
         }
         if (!member.hasLogin()) {
             return Uni.createFrom().failure(new NoLoginException(member.getId()));
         }
         final var userId = member.getKeycloakUserId().toString();
-        // Concurrent requests can all pass this check; the database constraints are the backstop, see storeEmail.
-        return repository.findByEmail(email)
-                .onItem().ifNotNull().invoke(Unchecked.consumer(other -> {
-                    if (!other.getId().equals(member.getId())) {
-                        throw new AlreadyExistsException(email);
-                    }
-                }))
+        // Concurrent requests can all pass this check; the database constraints are the backstop, see flush.
+        return requireUnused(email)
                 .chain(() -> registerService.changeEmail(userId, email))
-                .chain(before -> transactions.run(() -> storeEmail(member, email).chain(ignored -> update.get()))
-                        .onFailure().call(() -> registerService.restoreLogin(userId, before)
-                                .onFailure().invoke(e -> log.errorf(e,
-                                        "Could not give Keycloak user %s back their email %s", userId, before.email()))
-                                .onFailure().recoverWithNull()))
-                .call(ignored -> registerService.sendVerifyEmail(userId)
-                        .onFailure().invoke(e -> log.warnf(e, "Could not send verify email to Keycloak user %s", userId))
-                        .onFailure().recoverWithNull());
+                .chain(before -> transactions.run(() -> {
+                            member.setEmail(email);
+                            return flush(member).chain(ignored -> update.get());
+                        })
+                        .onFailure().call(() -> bestEffort(registerService.restoreLogin(userId, before),
+                                "Could not give Keycloak user %s back their email %s", userId, before.email())))
+                .call(ignored -> bestEffort(registerService.sendVerifyEmail(userId),
+                        "Could not send the email to verify the new address to Keycloak user %s", userId));
+    }
+
+    /**
+     * Whether the email would change the Member's: a new one, ignoring case as Keycloak and the database do. No email
+     * changes nothing.
+     */
+    static boolean changesEmail(MemberEntity member, String email) {
+        return email != null && !email.equalsIgnoreCase(member.getEmail());
     }
 
     /**
@@ -108,24 +108,40 @@ public class MemberLogins {
     }
 
     /**
-     * Flushes the email, so a Member who meanwhile got the same one fails here, inside the chain, as an
-     * {@link AlreadyExistsException}, and not at commit.
+     * Fails with {@link AlreadyExistsException} if a Member has the email.
      */
-    private Uni<Void> storeEmail(MemberEntity member, String email) {
-        member.setEmail(email);
-        return repository.flush()
-                .onFailure().transform(failure -> MemberConstraints.translateViolationOrPassThrough(failure, member));
+    private Uni<Void> requireUnused(String email) {
+        return repository.findByEmail(email)
+                .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(email))
+                .replaceWithVoid();
     }
 
     /**
-     * Flushes the link, so a Member who meanwhile got the same email or login fails here, inside the chain, as an
-     * {@link AlreadyExistsException}, and not at commit.
+     * Stores the link, so the Member can be given a login.
      */
     private Uni<MemberEntity> link(MemberEntity member, String email, UUID keycloakUserId) {
         member.setEmail(email);
         member.setKeycloakUserId(keycloakUserId);
+        return flush(member);
+    }
+
+    /**
+     * Flushes the Member, so one who meanwhile got the same email or login fails here, inside the chain, as an
+     * {@link AlreadyExistsException}, and not at commit.
+     */
+    private Uni<MemberEntity> flush(MemberEntity member) {
         return repository.flush()
                 .onFailure().transform(failure -> MemberConstraints.translateViolationOrPassThrough(failure, member))
                 .replaceWith(member);
+    }
+
+    /**
+     * Runs work whose failure must not fail the caller, such as undoing a change in Keycloak after the database failed:
+     * a failure is logged, with the message, and swallowed, so the caller's own outcome stands.
+     */
+    private static Uni<Void> bestEffort(Uni<Void> work, String format, Object... params) {
+        return work
+                .onFailure().invoke(e -> log.warnf(e, format, params))
+                .onFailure().recoverWithNull();
     }
 }

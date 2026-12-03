@@ -45,6 +45,11 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MemberServiceImplTest {
+    /**
+     * A login whose username is its verified email, as Keycloak holds it before an email change.
+     */
+    private static final KeycloakLogin KIM = new KeycloakLogin("kim@example.com", "kim@example.com", true);
+
     @Mock
     MemberAccess memberAccess;
     @Mock
@@ -411,8 +416,8 @@ class MemberServiceImplTest {
         member.setKeycloakUserId(UUID.randomUUID());
         final var userId = member.getKeycloakUserId().toString();
         when(memberAccess.findEditable(member.getId())).thenReturn(Uni.createFrom().item(member));
-        when(repository.findByEmail(email)).thenReturn(Uni.createFrom().nullItem());
-        when(registerService.changeEmail(userId, email)).thenReturn(Uni.createFrom().item(before));
+        lenient().when(repository.findByEmail(email)).thenReturn(Uni.createFrom().nullItem());
+        lenient().when(registerService.changeEmail(userId, email)).thenReturn(Uni.createFrom().item(before));
         lenient().when(registerService.restoreLogin(userId, before)).thenReturn(Uni.createFrom().voidItem());
         lenient().when(registerService.sendVerifyEmail(userId)).thenAnswer(invocation -> inTransaction
                 ? Uni.createFrom().failure(new IllegalStateException("Sent before the commit"))
@@ -423,8 +428,6 @@ class MemberServiceImplTest {
     private static UpdateMemberRequest updateRequest(String email) {
         return UpdateMemberRequest.builder().firstName("Sam").email(email).build();
     }
-
-    private static final KeycloakLogin KIM = new KeycloakLogin("kim@example.com", "kim@example.com", true);
 
     @Test
     void updateChangesTheEmailAndSendsTheEmailToVerifyItOnceCommitted() {
@@ -487,6 +490,30 @@ class MemberServiceImplTest {
 
         assertThrows(IllegalStateException.class,
                 () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+    }
+
+    @Test
+    void updateWithTheEmailTheMemberHasInAnotherCaseChangesNothing() {
+        final var member = TestData.member(club);
+        member.setEmail("kim@example.com");
+        member.setKeycloakUserId(UUID.randomUUID());
+        when(memberAccess.findEditable(member.getId())).thenReturn(Uni.createFrom().item(member));
+
+        assertSame(dto, service.update(member.getId(), updateRequest("Kim@Example.com")).await().indefinitely());
+        assertEquals("kim@example.com", member.getEmail());
+        verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void updateRefusesToChangeTheCallersOwnEmail() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(memberAccess.isOwn(member)).thenReturn(true);
+
+        assertThrows(ForbiddenException.class,
+                () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+        assertEquals("kim@example.com", member.getEmail());
+        verify(registerService, never()).changeEmail(anyString(), anyString());
+        verify(mapper, never()).map(any(UpdateMemberRequest.class), any(MemberEntity.class));
     }
 
     @Test

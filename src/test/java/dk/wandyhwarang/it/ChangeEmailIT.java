@@ -105,10 +105,31 @@ class ChangeEmailIT {
     }
 
     @Test
+    void anInstructorMayNotChangeTheirOwnEmailButMayEditTheRestOfTheirRecord() {
+        final var instructor = TestRealm.INSTRUCTOR_AB;
+        final var email = newEmail();
+
+        update(instructor.token(), instructor.id(), email).statusCode(403);
+
+        assertEquals(instructor.username(), KeycloakTestSupport.user(instructor.id()).getEmail());
+        get(instructor.id()).body("email", equalTo(instructor.username()));
+        update(instructor.token(), instructor.id(), instructor.username()).statusCode(200);
+    }
+
+    @Test
     void theEmailTheMemberAlreadyHasChangesNothingInKeycloak() throws SQLException {
         final var person = memberWithLogin(CLUB_A);
 
         update(TestRealm.ADMIN.token(), person.memberId(), person.person().username()).statusCode(200);
+
+        assertNothingChanged(person, person.person().username());
+    }
+
+    @Test
+    void theEmailTheMemberHasInAnotherCaseChangesNothingInKeycloak() throws SQLException {
+        final var person = memberWithLogin(CLUB_A);
+
+        update(TestRealm.ADMIN.token(), person.memberId(), person.person().username().toUpperCase()).statusCode(200);
 
         assertNothingChanged(person, person.person().username());
     }

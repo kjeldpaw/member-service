@@ -142,12 +142,18 @@ public class MemberAccess {
         if (level() != Level.ADMIN) {
             return Uni.createFrom().failure(new ForbiddenException("Only Admins may change a Member's Role"));
         }
-        final var login = UUID.fromString(securityIdentity.getPrincipal().getName());
         return find(id).invoke(Unchecked.consumer(member -> {
-            if (login.equals(member.getKeycloakUserId())) {
+            if (isOwn(member)) {
                 throw new ForbiddenException("You may not change your own Role");
             }
         }));
+    }
+
+    /**
+     * Whether the Member is the current user's own record: the one linked to their login.
+     */
+    public boolean isOwn(MemberEntity member) {
+        return UUID.fromString(securityIdentity.getPrincipal().getName()).equals(member.getKeycloakUserId());
     }
 
     /**
