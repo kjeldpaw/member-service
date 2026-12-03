@@ -112,6 +112,14 @@ public final class KeycloakTestSupport {
     }
 
     /**
+     * The user as Keycloak holds them.
+     */
+    public static UserRepresentation user(UUID userId) {
+        final var realm = ConfigProvider.getConfig().getValue("member-service.keycloak.realm", String.class);
+        return keycloak().realm(realm).users().get(userId.toString()).toRepresentation();
+    }
+
+    /**
      * The names of the user's effective realm roles, as Keycloak holds them.
      */
     public static Set<String> realmRolesOf(UUID userId) {

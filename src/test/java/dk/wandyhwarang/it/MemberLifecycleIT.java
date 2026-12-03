@@ -241,7 +241,8 @@ class MemberLifecycleIT {
         final var sharesClubB = TestDatabase.insertNewMember(dataSource, "Kim", "Lee", Set.of(CLUB_B, CLUB_C));
         final var sharesNone = TestDatabase.insertNewMember(dataSource, "Sam", "Doe", Set.of(CLUB_C));
 
-        final var updateBody = updateBody("Updated", newEmail());
+        // Their own email, so the edit changes no login
+        final var updateBody = updateBody("Updated", TestDatabase.emailOf(sharesClubB));
 
         given()
                 .auth().oauth2(instructorToken)
@@ -259,7 +260,7 @@ class MemberLifecycleIT {
     }
 
     @Test
-    void updatingAMemberWithAnotherMembersEmailKeepsTheirOwnSoNoEmailIsShared() throws SQLException {
+    void updatingAMemberWithAnotherMembersEmailIsAConflictThatChangesNothing() throws SQLException {
         final var member = TestDatabase.insertNewMember(dataSource, "Kim", "Lee", Set.of(clubId));
         final var other = TestDatabase.insertNewMember(dataSource, "Sam", "Doe", Set.of(clubId));
 
@@ -267,14 +268,13 @@ class MemberLifecycleIT {
                 .auth().oauth2(TestRealm.ADMIN.token())
                 .contentType("application/json").body(updateBody("Updated", TestDatabase.emailOf(other)))
                 .put("/api/v1/members/{id}", member)
-                .then().statusCode(200)
-                .body("firstName", equalTo("Updated"))
-                .body("email", equalTo(TestDatabase.emailOf(member)));
+                .then().statusCode(409);
 
         given()
                 .auth().oauth2(TestRealm.ADMIN.token())
                 .get("/api/v1/members/{id}", member)
                 .then().statusCode(200)
+                .body("firstName", equalTo("Kim"))
                 .body("email", equalTo(TestDatabase.emailOf(member)));
     }
 

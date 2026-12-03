@@ -402,6 +402,104 @@ class MemberServiceImplTest {
         verify(mapper).map(request, entity);
     }
 
+    /**
+     * Stubs an update of a Member with a login, whose Keycloak user had the login before, to the new email.
+     */
+    private MemberEntity stubEmailChange(String email, KeycloakLogin before) {
+        final var member = TestData.member(club);
+        member.setEmail(before.email());
+        member.setKeycloakUserId(UUID.randomUUID());
+        final var userId = member.getKeycloakUserId().toString();
+        when(memberAccess.findEditable(member.getId())).thenReturn(Uni.createFrom().item(member));
+        when(repository.findByEmail(email)).thenReturn(Uni.createFrom().nullItem());
+        when(registerService.changeEmail(userId, email)).thenReturn(Uni.createFrom().item(before));
+        lenient().when(registerService.restoreLogin(userId, before)).thenReturn(Uni.createFrom().voidItem());
+        lenient().when(registerService.sendVerifyEmail(userId)).thenAnswer(invocation -> inTransaction
+                ? Uni.createFrom().failure(new IllegalStateException("Sent before the commit"))
+                : Uni.createFrom().voidItem());
+        return member;
+    }
+
+    private static UpdateMemberRequest updateRequest(String email) {
+        return UpdateMemberRequest.builder().firstName("Sam").email(email).build();
+    }
+
+    private static final KeycloakLogin KIM = new KeycloakLogin("kim@example.com", "kim@example.com", true);
+
+    @Test
+    void updateChangesTheEmailAndSendsTheEmailToVerifyItOnceCommitted() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        final var request = updateRequest("sam@example.com");
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+
+        assertSame(dto, service.update(member.getId(), request).await().indefinitely());
+        assertEquals("sam@example.com", member.getEmail());
+        verify(mapper).map(request, member);
+        verify(registerService).sendVerifyEmail(member.getKeycloakUserId().toString());
+        verify(registerService, never()).restoreLogin(anyString(), any());
+    }
+
+    @Test
+    void updateNeverReachesTheDatabaseWhenKeycloakRefusesTheEmail() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(registerService.changeEmail(member.getKeycloakUserId().toString(), "sam@example.com"))
+                .thenReturn(Uni.createFrom().failure(new AlreadyExistsException("sam@example.com")));
+
+        assertThrows(AlreadyExistsException.class,
+                () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+        assertEquals("kim@example.com", member.getEmail());
+        verify(mapper, never()).map(any(UpdateMemberRequest.class), any(MemberEntity.class));
+        verify(repository, never()).flush();
+        verify(registerService, never()).sendVerifyEmail(anyString());
+    }
+
+    @Test
+    void updateGivesTheKeycloakUserTheirLoginBackWhenTheCommitFails() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        commitFailure = new IllegalStateException("Commit failed");
+
+        assertThrows(IllegalStateException.class,
+                () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+        verify(registerService).restoreLogin(member.getKeycloakUserId().toString(), KIM);
+        verify(registerService, never()).sendVerifyEmail(anyString());
+    }
+
+    @Test
+    void updateIsAConflictAndGivesTheLoginBackWhenAnotherMemberMeanwhileGotTheEmail() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(repository.flush()).thenReturn(Uni.createFrom().failure(
+                new ConstraintViolationException("duplicate key", new SQLException("duplicate key", "23505"),
+                        MemberConstraints.EMAIL)));
+
+        final var failure = assertThrows(AlreadyExistsException.class,
+                () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+        assertEquals("A person with email sam@example.com already exists", failure.getMessage());
+        verify(registerService).restoreLogin(member.getKeycloakUserId().toString(), KIM);
+    }
+
+    @Test
+    void updateFailsWithTheStoreFailureEvenWhenGivingTheLoginBackFails() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(repository.flush()).thenReturn(Uni.createFrom().failure(new IllegalStateException("Database down")));
+        when(registerService.restoreLogin(member.getKeycloakUserId().toString(), KIM))
+                .thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+    }
+
+    @Test
+    void updateKeepsTheNewEmailWhenTheEmailToVerifyItFails() {
+        final var member = stubEmailChange("sam@example.com", KIM);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        when(registerService.sendVerifyEmail(member.getKeycloakUserId().toString()))
+                .thenReturn(Uni.createFrom().failure(new RegisterException(500, "SMTP down")));
+
+        assertSame(dto, service.update(member.getId(), updateRequest("sam@example.com")).await().indefinitely());
+        verify(registerService, never()).restoreLogin(anyString(), any());
+    }
+
     @Test
     void updateOfForbiddenMemberChangesNothing() {
         final var id = UUID.randomUUID();

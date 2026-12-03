@@ -11,7 +11,9 @@ import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.jbosslog.JBossLog;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 
@@ -27,6 +29,12 @@ import java.util.stream.Stream;
 @ApplicationScoped
 public class RegisterServiceImpl implements RegisterService {
     private static final List<String> SETUP_ACTIONS = List.of("UPDATE_PASSWORD", "VERIFY_EMAIL");
+    private static final List<String> VERIFY_ACTIONS = List.of("VERIFY_EMAIL");
+    /**
+     * Keycloak's error for an attribute that can't be changed, such as the username when the realm doesn't allow
+     * editing it.
+     */
+    private static final String READ_ONLY_ATTRIBUTE = "error-user-attribute-read-only";
     /**
      * The realm roles that the Role decides. {@code member} is left alone: every user has it.
      */
@@ -116,6 +124,76 @@ public class RegisterServiceImpl implements RegisterService {
         return blocking(() -> {
             users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
                     Math.toIntExact(setupEmail.lifespan().toSeconds()), SETUP_ACTIONS);
+            return null;
+        });
+    }
+
+    /**
+     * The service account may not read whether the realm allows editing usernames, so the username is changed with the
+     * email and, if Keycloak answers that it is read-only, left as it is: login by email still works.
+     */
+    @Override
+    public Uni<KeycloakLogin> changeEmail(String userId, String email) {
+        return blocking(() -> {
+            final var resource = users().get(userId);
+            final var user = resource.toRepresentation();
+            final var before = new KeycloakLogin(user.getUsername(), user.getEmail(), Boolean.TRUE.equals(user.isEmailVerified()));
+            user.setUsername(email);
+            user.setEmail(email);
+            user.setEmailVerified(false);
+            try {
+                updateEmail(resource, user);
+            } catch (WebApplicationException e) {
+                if (!isReadOnlyUsername(e)) {
+                    throw e;
+                }
+                user.setUsername(before.username());
+                updateEmail(resource, user);
+            }
+            return before;
+        });
+    }
+
+    /**
+     * Updates the user, failing with {@link AlreadyExistsException} if another user has their email or username.
+     */
+    private static void updateEmail(UserResource resource, UserRepresentation user) {
+        try {
+            resource.update(user);
+        } catch (WebApplicationException e) {
+            if (e.getResponse().getStatus() == 409) {
+                throw new AlreadyExistsException(user.getEmail());
+            }
+            throw e;
+        }
+    }
+
+    private static boolean isReadOnlyUsername(WebApplicationException e) {
+        if (e.getResponse().getStatus() != 400) {
+            return false;
+        }
+        final var error = e.getResponse().readEntity(ErrorRepresentation.class);
+        return "username".equals(error.getField()) && READ_ONLY_ATTRIBUTE.equals(error.getErrorMessage());
+    }
+
+    @Override
+    public Uni<Void> restoreLogin(String userId, KeycloakLogin login) {
+        return blocking(() -> {
+            final var resource = users().get(userId);
+            final var user = resource.toRepresentation();
+            user.setUsername(login.username());
+            user.setEmail(login.email());
+            user.setEmailVerified(login.emailVerified());
+            resource.update(user);
+            return null;
+        });
+    }
+
+    @Override
+    public Uni<Void> sendVerifyEmail(String userId) {
+        return blocking(() -> {
+            users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
+                    Math.toIntExact(setupEmail.lifespan().toSeconds()), VERIFY_ACTIONS);
             return null;
         });
     }

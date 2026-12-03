@@ -127,13 +127,17 @@ public class MemberServiceImpl implements MemberService {
                 .map(mapper::map));
     }
 
-    @WithTransaction
+    /**
+     * In a session but no transaction: {@link MemberLogins#changeEmail} stores the update in a transaction of its own.
+     */
+    @WithSession
     @Override
     public Uni<Member> update(UUID id, UpdateMemberRequest request) {
         return memberAccess.findEditable(id)
-                .invoke(member -> mapper.map(request, member))
-                .chain(repository::fetchDetails)
-                .map(mapper::map);
+                .chain(member -> logins.changeEmail(member, request.email(), () -> {
+                    mapper.map(request, member);
+                    return repository.fetchDetails(member).map(mapper::map);
+                }));
     }
 
     /**

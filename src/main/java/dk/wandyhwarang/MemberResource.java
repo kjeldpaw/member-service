@@ -51,6 +51,10 @@ public class MemberResource {
         return memberService.create(request);
     }
 
+    /**
+     * Updates the Member. A new email changes their login in Keycloak too, which sends an email to verify it. Open to
+     * those who may edit the Member. 409 if the Member has no login, or another Member or Keycloak user has the email.
+     */
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
