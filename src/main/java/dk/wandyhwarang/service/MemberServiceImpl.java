@@ -115,12 +115,14 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * A Member without a login has no Keycloak user, so none is created and no Setup Email is sent. Nor do they have a
-     * Role, so asking for one above {@link Role#MEMBER} is refused. They get a fresh id and no link.
+     * A Member without a login, an Active one without an email or any Former Member, has no Keycloak user, so none is
+     * created and no Setup Email is sent. Nor do they have a Role, so asking for one above {@link Role#MEMBER} is
+     * refused. They get a fresh id and no link. A Former Member keeps their email, if any, as a contact address; one
+     * another Member has fails as an {@link AlreadyExistsException} when stored.
      */
     private Uni<Member> createWithoutLogin(CreateMemberRequest request) {
         if (request.role() != Role.MEMBER) {
-            return Uni.createFrom().failure(new BadRequestException("A Member without an email has no login, so no Role"));
+            return Uni.createFrom().failure(new BadRequestException("A Member without a login has no Role"));
         }
         return transactions.run(() -> memberAccess.requireEditableClubs(request.clubIds())
                 .chain(() -> findClubs(request.clubIds()))

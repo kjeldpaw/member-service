@@ -16,6 +16,7 @@ import java.util.UUID;
 public record Member(@NotEmpty UUID id,
                      @NotEmpty String firstName,
                      @NotEmpty String lastName,
+                     @NotNull MemberStatus status,
                      @NotNull Address address,
                      Optional<String> phone,
                      Optional<@Email String> email,
