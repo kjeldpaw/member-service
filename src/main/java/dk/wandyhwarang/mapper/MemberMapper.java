@@ -22,6 +22,8 @@ public interface MemberMapper {
     // Only the caller's own Profile lists the Members they look after, which the service adds.
     @Mapping(target = "role", ignore = true)
     @Mapping(target = "lookedAfter", ignore = true)
+    // Only the response to giving a login says whether the Setup Email was sent, which the service adds.
+    @Mapping(target = "setupEmailSent", ignore = true)
     Member map(MemberEntity member);
 
     // Only their name and how to reach them (ADR 0005)
