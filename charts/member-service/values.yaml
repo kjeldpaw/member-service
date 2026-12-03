@@ -92,6 +92,14 @@ cors:
   # refuses QUARKUS_HTTP_CORS_ORIGINS under config.
   allowedOrigin: "https://wandyhwarang.dk"
 
+setupEmail:
+  # The Keycloak client a Setup Email's link is issued for, and where Keycloak's "Back to
+  # Application" link leads once the new user is done. The redirect must match one of the
+  # client's redirect URIs. Rendered as MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID and
+  # MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI; the service won't start without them.
+  clientId: "wandyhwarang-frontend"
+  redirectUri: "https://wandyhwarang.dk/"
+
 secrets:
   # Name of a pre-existing Secret holding the keys below. When set, the chart does not create one.
   # On the cluster this Secret is supplied from Bitwarden. For a local install, set it to "" and

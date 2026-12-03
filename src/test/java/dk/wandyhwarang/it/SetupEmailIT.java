@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.time.Duration;
 
 import static dk.wandyhwarang.it.TestRealm.CLUB_A;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,5 +40,16 @@ class SetupEmailIT {
         final var setupEmail = Mailpit.setupEmailTo(email);
         assertEquals("/realms/wandyhwarang/login-actions/action-token", setupEmail.link().getPath());
         assertTrue(setupEmail.queryParam("key").isPresent());
+    }
+
+    @Test
+    void theSetupEmailLinksBackToTheAppAndLastsTheConfiguredLifespan() {
+        final var email = MemberRequests.newEmail();
+
+        MemberRequests.register(email, CLUB_A);
+
+        final var token = Mailpit.setupEmailTo(email).actionToken();
+        assertEquals(new SetupEmail.ActionToken("wandyhwarang-frontend", "http://localhost:3000/", Duration.ofDays(7)),
+                token);
     }
 }

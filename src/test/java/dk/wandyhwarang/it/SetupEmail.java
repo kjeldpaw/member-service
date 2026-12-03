@@ -1,9 +1,15 @@
 package dk.wandyhwarang.it;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Optional;
 
 /**
@@ -13,7 +19,7 @@ import java.util.Optional;
 public record SetupEmail(String to, String subject, URI link) {
 
     /**
-     * The decoded value of the link's query parameter, such as {@code key}, {@code client_id} or {@code redirect_uri}.
+     * The decoded value of the link's query parameter, such as {@code key}.
      */
     public Optional<String> queryParam(String name) {
         final var query = link.getRawQuery();
@@ -25,5 +31,28 @@ public record SetupEmail(String to, String subject, URI link) {
                 .filter(pair -> URLDecoder.decode(pair[0], StandardCharsets.UTF_8).equals(name))
                 .map(pair -> pair.length == 2 ? URLDecoder.decode(pair[1], StandardCharsets.UTF_8) : "")
                 .findFirst();
+    }
+
+    /**
+     * The action token the link carries as its {@code key}. Keycloak keeps the client and redirect the email was sent
+     * with in this token, not in the link's own query.
+     */
+    public ActionToken actionToken() {
+        final var token = queryParam("key").orElseThrow(() -> new IllegalStateException("The link carries no key"));
+        final var payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+        try {
+            final JsonNode claims = new ObjectMapper().readTree(payload);
+            return new ActionToken(claims.path("azp").asText(null), claims.path("reduri").asText(null),
+                    Duration.ofSeconds(claims.get("exp").asLong() - claims.get("iat").asLong()));
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not parse the action token's claims", e);
+        }
+    }
+
+    /**
+     * What a Setup Email's action token says: the client it was issued for ({@code azp}), where Keycloak sends the user
+     * once done ({@code reduri}), and how long it works from when it was issued.
+     */
+    public record ActionToken(String clientId, String redirectUri, Duration lifespan) {
     }
 }
