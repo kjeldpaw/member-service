@@ -23,9 +23,11 @@ public interface GraduationMapper {
 
     @Mapping(target = "external", constant = "false")
     @Mapping(target = "affiliation", ignore = true)
+    @Mapping(target = "former", expression = "java(member.isFormer())")
     Examiner map(MemberEntity member);
 
     @Mapping(target = "external", constant = "true")
+    @Mapping(target = "former", constant = "false")
     Examiner map(ExternalExaminerEntity examiner);
 
     /**

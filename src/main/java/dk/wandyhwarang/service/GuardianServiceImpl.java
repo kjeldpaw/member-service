@@ -25,12 +25,17 @@ public class GuardianServiceImpl implements GuardianService {
 
     /**
      * The Member is found before the Guardian, so a Member the current user may not see is not found whatever the
-     * email.
+     * email. A Former Member is neither looked after by a Guardian nor a Guardian (ADR 0007).
      */
     @WithTransaction
     @Override
     public Uni<Member> link(UUID id, String email) {
         return memberAccess.findForGuardianChange(id)
+                .invoke(Unchecked.consumer(member -> {
+                    if (member.isFormer()) {
+                        throw new FormerMemberException(member.getId(), "they have no Guardian");
+                    }
+                }))
                 .chain(repository::fetchDetails)
                 .chain(member -> repository.findByEmail(email)
                         .onItem().ifNull().failWith(() -> new NotFoundException(
@@ -38,6 +43,9 @@ public class GuardianServiceImpl implements GuardianService {
                         .map(Unchecked.function(guardian -> {
                             if (guardian.getId().equals(member.getId())) {
                                 throw new BadRequestException("A Member can't be their own Guardian");
+                            }
+                            if (guardian.isFormer()) {
+                                throw new FormerMemberException(guardian.getId(), "they are no Guardian");
                             }
                             member.getGuardians().add(guardian);
                             return member;

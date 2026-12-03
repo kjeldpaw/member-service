@@ -19,19 +19,21 @@ public class ExaminerRepository {
      * where the two comparisons disagree, as they do on Æ, Ø, Å and accents.
      */
     private static final String SEARCH = """
-            select id, first_name, last_name, external, affiliation from (
-                select id, first_name, last_name, false as external, cast(null as varchar) as affiliation
+            select id, first_name, last_name, external, affiliation, former from (
+                select id, first_name, last_name, false as external, cast(null as varchar) as affiliation,
+                    status = 'FORMER' as former
                 from members where %1$s
                 union all
-                select id, first_name, last_name, true as external, affiliation
+                select id, first_name, last_name, true as external, affiliation, false as former
                 from external_examiners where %1$s
             ) examiners
             order by last_name, first_name, id
             limit :limit""".formatted(NameSearch.nameContains("pattern"));
 
     /**
-     * Finds the Members of any Club and the External Examiners whose first name, last name or full name contains the
-     * text, ignoring case, ordered by last name and then first name, and at most the given number of them.
+     * Finds the Members, Active and Former, of any Club and the External Examiners whose first name, last name or full
+     * name contains the text, ignoring case, ordered by last name and then first name, and at most the given number of
+     * them.
      */
     public Uni<List<Examiner>> searchByName(String text, int limit) {
         return Panache.getSession()
@@ -43,6 +45,7 @@ public class ExaminerRepository {
     }
 
     private static Examiner examiner(Object[] row) {
-        return new Examiner((UUID) row[0], (String) row[1], (String) row[2], (Boolean) row[3], (String) row[4]);
+        return new Examiner((UUID) row[0], (String) row[1], (String) row[2], (Boolean) row[3], (String) row[4],
+                (Boolean) row[5]);
     }
 }
