@@ -72,4 +72,11 @@ public interface MemberService {
      * may edit the Member. A conflict if the Member already has a login or another Member has the email.
      */
     Uni<Member> giveLogin(UUID id, String email);
+
+    /**
+     * Sends the Member's Setup Email again, which after setup works as a password reset. Open to those who may edit the
+     * Member. A conflict if the Member has no login. A Keycloak failure, such as a linked Keycloak user that no longer
+     * exists, fails with {@link RegisterException}.
+     */
+    Uni<Void> sendSetupEmail(UUID id);
 }

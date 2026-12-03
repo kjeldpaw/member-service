@@ -36,11 +36,14 @@ public class RegisterServiceImpl implements RegisterService {
 
     private final Keycloak keycloak;
     private final String realm;
+    private final SetupEmailConfig setupEmail;
 
     public RegisterServiceImpl(Keycloak keycloak,
-                               @ConfigProperty(name = "member-service.keycloak.realm") String realm) {
+                               @ConfigProperty(name = "member-service.keycloak.realm") String realm,
+                               SetupEmailConfig setupEmail) {
         this.keycloak = keycloak;
         this.realm = realm;
+        this.setupEmail = setupEmail;
     }
 
     @Override
@@ -104,10 +107,15 @@ public class RegisterServiceImpl implements RegisterService {
         });
     }
 
+    /**
+     * Every Setup Email asks for both actions, even when the email is already verified, and carries the configured
+     * lifespan, client and redirect, so no caller passes its own.
+     */
     @Override
     public Uni<Void> sendSetupEmail(String userId) {
         return blocking(() -> {
-            users().get(userId).executeActionsEmail(SETUP_ACTIONS);
+            users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
+                    Math.toIntExact(setupEmail.lifespan().toSeconds()), SETUP_ACTIONS);
             return null;
         });
     }

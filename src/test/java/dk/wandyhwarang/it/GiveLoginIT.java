@@ -6,7 +6,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.smallrye.mutiny.Uni;
 import io.quarkus.test.junit.TestProfile;
-import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -21,6 +20,8 @@ import java.util.UUID;
 
 import static dk.wandyhwarang.it.TestRealm.CLUB_A;
 import static dk.wandyhwarang.it.TestRealm.CLUB_C;
+import static dk.wandyhwarang.it.MemberRequests.createWithoutLogin;
+import static dk.wandyhwarang.it.MemberRequests.giveLogin;
 import static io.restassured.RestAssured.given;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -55,7 +56,7 @@ class GiveLoginIT {
 
     @Test
     void anAdminGivesALoginAndTheMemberLogsInToTheirProfileAsAPlainMember() {
-        final var id = createWithoutLogin();
+        final var id = createWithoutLogin(CLUB_A);
         final var email = MemberRequests.newEmail();
 
         giveLogin(TestRealm.ADMIN.token(), id, email)
@@ -77,7 +78,7 @@ class GiveLoginIT {
 
     @Test
     void whenReadingTheNewRoleFailsTheLinkIsRolledBackAndTheKeycloakUserRemoved() {
-        final var id = createWithoutLogin();
+        final var id = createWithoutLogin(CLUB_A);
         final var email = MemberRequests.newEmail();
         doReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")))
                 .when(registerService).role(anyString());
@@ -253,31 +254,5 @@ class GiveLoginIT {
                 .get("/api/v1/belts")
                 .then().statusCode(200)
                 .extract().jsonPath().getString(String.format("find { it.name == '%s' }.id", name)));
-    }
-
-    private static ValidatableResponse giveLogin(String token, String id, String email) {
-        return given()
-                .auth().oauth2(token)
-                .contentType("application/json").body(Map.of("email", email))
-                .post(MEMBERS + "/{id}/login", id)
-                .then();
-    }
-
-    /**
-     * Creates a Member without a login in the Club, Club A by default, over the API, as an Admin.
-     *
-     * @return the new Member's id
-     */
-    private static String createWithoutLogin() {
-        return createWithoutLogin(CLUB_A);
-    }
-
-    private static String createWithoutLogin(UUID club) {
-        return given()
-                .auth().oauth2(TestRealm.ADMIN.token())
-                .contentType("application/json").body(MemberRequests.memberBodyWithoutEmail(club))
-                .post(MEMBERS)
-                .then().statusCode(201)
-                .extract().path("id");
     }
 }

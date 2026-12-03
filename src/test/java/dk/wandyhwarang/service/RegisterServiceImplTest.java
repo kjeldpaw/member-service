@@ -23,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Arrays;
@@ -44,6 +45,22 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class RegisterServiceImplTest {
     private static final String REALM = "wandyhwarang";
+    private static final SetupEmailConfig SETUP_EMAIL = new SetupEmailConfig() {
+        @Override
+        public Duration lifespan() {
+            return Duration.ofDays(7);
+        }
+
+        @Override
+        public String clientId() {
+            return "wandyhwarang-frontend";
+        }
+
+        @Override
+        public String redirectUri() {
+            return "https://wandyhwarang.dk/";
+        }
+    };
 
     @Mock
     Keycloak keycloak;
@@ -56,7 +73,7 @@ class RegisterServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new RegisterServiceImpl(keycloak, REALM);
+        service = new RegisterServiceImpl(keycloak, REALM, SETUP_EMAIL);
         when(keycloak.realm(REALM)).thenReturn(realm);
         when(realm.users()).thenReturn(users);
     }
@@ -145,14 +162,15 @@ class RegisterServiceImplTest {
     }
 
     @Test
-    void sendSetupEmailAsksForPasswordAndEmailVerification() {
+    void sendSetupEmailAsksForPasswordAndEmailVerificationWithItsLifespanClientAndRedirect() {
         final var userId = UUID.randomUUID().toString();
         final var user = mock(UserResource.class);
         when(users.get(userId)).thenReturn(user);
 
         service.sendSetupEmail(userId).await().indefinitely();
 
-        verify(user).executeActionsEmail(List.of("UPDATE_PASSWORD", "VERIFY_EMAIL"));
+        verify(user).executeActionsEmail("wandyhwarang-frontend", "https://wandyhwarang.dk/", 604800,
+                List.of("UPDATE_PASSWORD", "VERIFY_EMAIL"));
     }
 
     @Test

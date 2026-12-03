@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-@Builder
+@Builder(toBuilder = true)
 public record Member(@NotEmpty UUID id,
                      @NotEmpty String firstName,
                      @NotEmpty String lastName,
@@ -25,12 +25,15 @@ public record Member(@NotEmpty UUID id,
                      Set<Reference> references,
                      List<Guardian> guardians,
                      @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Role> role,
-                     @JsonInclude(JsonInclude.Include.NON_NULL) List<LookedAfterMember> lookedAfter) {
+                     @JsonInclude(JsonInclude.Include.NON_NULL) List<LookedAfterMember> lookedAfter,
+                     @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Boolean> setupEmailSent) {
 
     /**
      * Only an Admin sees a Member's Role, so it is left out unless the service adds it with {@link #withRole}. A Member
      * without a login has no email. Only the caller's own Profile lists the Members they look after, so that is left
-     * out unless the service adds it with {@link #withLookedAfter}.
+     * out unless the service adds it with {@link #withLookedAfter}. Only the response to giving a Member a login says
+     * whether their Setup Email was sent, so that is left out unless the service adds it with
+     * {@link #withSetupEmailSent}.
      */
     public Member {
         if (email == null) {
@@ -42,15 +45,20 @@ public record Member(@NotEmpty UUID id,
         if (guardians == null) {
             guardians = List.of();
         }
+        if (setupEmailSent == null) {
+            setupEmailSent = Optional.empty();
+        }
     }
 
     public Member withRole(Role role) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
-                guardians, Optional.of(role), lookedAfter);
+        return toBuilder().role(Optional.of(role)).build();
     }
 
     public Member withLookedAfter(List<LookedAfterMember> lookedAfter) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
-                guardians, role, lookedAfter);
+        return toBuilder().lookedAfter(lookedAfter).build();
+    }
+
+    public Member withSetupEmailSent(boolean sent) {
+        return toBuilder().setupEmailSent(Optional.of(sent)).build();
     }
 }

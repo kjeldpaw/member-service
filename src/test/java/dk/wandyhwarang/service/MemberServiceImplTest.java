@@ -61,20 +61,28 @@ class MemberServiceImplTest {
      * Fails the next commit when set, after the work in the transaction has succeeded.
      */
     RuntimeException commitFailure;
+    /**
+     * Whether work is running in a transaction that has not yet committed.
+     */
+    boolean inTransaction;
     ClubEntity club;
     Member dto;
 
     @BeforeEach
     void setUp() {
-        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
-                new MemberLogins(repository, registerService, new Transactions() {
-                    @Override
-                    public <T> Uni<T> run(Supplier<Uni<T>> work) {
-                        return work.get().chain(result -> commitFailure == null
+        final var transactions = new Transactions() {
+            @Override
+            public <T> Uni<T> run(Supplier<Uni<T>> work) {
+                inTransaction = true;
+                return work.get()
+                        .eventually(() -> inTransaction = false)
+                        .chain(result -> commitFailure == null
                                 ? Uni.createFrom().item(result)
                                 : Uni.createFrom().failure(commitFailure));
-                    }
-                }));
+            }
+        };
+        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
+                transactions, new MemberLogins(repository, registerService, transactions));
         club = TestData.club();
         dto = TestData.member();
         lenient().when(repository.fetchDetails(any())).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
@@ -155,11 +163,35 @@ class MemberServiceImplTest {
 
         final var result = service.create(request).await().indefinitely();
 
-        assertSame(dto, result);
+        assertEquals(dto.withSetupEmailSent(true), result);
         assertEquals(userId, entity.getId());
         assertEquals(Set.of(club), entity.getClubs());
         verify(registerService).sendSetupEmail(userId.toString());
         verify(registerService, never()).unregister(anyString());
+    }
+
+    @Test
+    void createSendsTheSetupEmailOnlyOnceTheMemberIsCommitted() {
+        final var request = createRequest();
+        final var userId = stubCreate(request);
+        when(registerService.sendSetupEmail(userId)).thenAnswer(invocation -> inTransaction
+                ? Uni.createFrom().failure(new AssertionError("Setup Email sent before commit"))
+                : Uni.createFrom().voidItem());
+
+        assertEquals(Optional.of(true), service.create(request).await().indefinitely().setupEmailSent());
+        verify(registerService).sendSetupEmail(userId);
+    }
+
+    @Test
+    void createRemovesKeycloakUserAndSendsNoSetupEmailWhenTheCommitFails() {
+        final var request = createRequest();
+        final var userId = stubCreate(request);
+        when(registerService.unregister(userId)).thenReturn(Uni.createFrom().voidItem());
+        commitFailure = new IllegalStateException("Commit failed");
+
+        assertThrows(IllegalStateException.class, () -> service.create(request).await().indefinitely());
+        verify(registerService).unregister(userId);
+        verify(registerService, never()).sendSetupEmail(anyString());
     }
 
     @Test
@@ -273,11 +305,27 @@ class MemberServiceImplTest {
         when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
         when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().voidItem());
 
-        service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
+        final var result = service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
 
+        assertEquals(Optional.of(true), result.setupEmailSent());
         assertEquals(UUID.fromString(userId), member.getKeycloakUserId());
         assertEquals("kim@example.com", member.getEmail());
         verify(registerService).sendSetupEmail(userId);
+        verify(registerService, never()).unregister(anyString());
+    }
+
+    @Test
+    void giveLoginKeepsTheLoginAndSaysTheSetupEmailWasNotSentWhenItFails() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().failure(new RegisterException(500, "No SMTP server")));
+
+        final var result = service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
+
+        assertEquals(Optional.of(false), result.setupEmailSent());
+        assertEquals(UUID.fromString(userId), member.getKeycloakUserId());
+        assertEquals("kim@example.com", member.getEmail());
         verify(registerService, never()).unregister(anyString());
     }
 
@@ -337,7 +385,10 @@ class MemberServiceImplTest {
         when(repository.persistAndFlush(any(MemberEntity.class))).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
         when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().failure(new RuntimeException("No SMTP server")));
 
-        assertSame(dto, service.create(request).await().indefinitely());
+        final var created = service.create(request).await().indefinitely();
+
+        assertEquals(Optional.of(false), created.setupEmailSent());
+        assertEquals(dto.id(), created.id());
         verify(registerService, never()).unregister(anyString());
     }
 
@@ -499,5 +550,46 @@ class MemberServiceImplTest {
 
         assertThrows(BadRequestException.class, () -> service.create(request).await().indefinitely());
         verifyNoInteractions(registerService, repository);
+    }
+
+    @Test
+    void sendSetupEmailSendsItAgainToTheKeycloakUserOfAnEditableMember() {
+        final var entity = TestData.member(club);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+        when(registerService.sendSetupEmail(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().voidItem());
+
+        service.sendSetupEmail(entity.getId()).await().indefinitely();
+
+        verify(registerService).sendSetupEmail(entity.getKeycloakUserId().toString());
+    }
+
+    @Test
+    void sendSetupEmailToAMemberWithoutALoginIsRefusedAndNeverReachesKeycloak() {
+        final var entity = TestData.member(club);
+        entity.setKeycloakUserId(null);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+
+        assertThrows(NoLoginException.class, () -> service.sendSetupEmail(entity.getId()).await().indefinitely());
+        verifyNoInteractions(registerService);
+    }
+
+    @Test
+    void sendSetupEmailFailsWhenTheKeycloakUserNoLongerExists() {
+        final var entity = TestData.member(club);
+        when(memberAccess.findEditable(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+        when(registerService.sendSetupEmail(entity.getKeycloakUserId().toString()))
+                .thenReturn(Uni.createFrom().failure(new RegisterException(404, "HTTP 404 Not Found")));
+
+        final var failure = assertThrows(RegisterException.class, () -> service.sendSetupEmail(entity.getId()).await().indefinitely());
+        assertEquals(404, failure.keycloakStatus());
+    }
+
+    @Test
+    void sendSetupEmailToAForbiddenMemberNeverReachesKeycloak() {
+        final var id = UUID.randomUUID();
+        when(memberAccess.findEditable(id)).thenReturn(Uni.createFrom().failure(new ForbiddenException()));
+
+        assertThrows(ForbiddenException.class, () -> service.sendSetupEmail(id).await().indefinitely());
+        verifyNoInteractions(registerService);
     }
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests that the chart's default values work on the k3s cluster without overrides: they point at
 # the shared Postgres, Keycloak at its public hostname and the cluster OpenTelemetry collector, take
-# secrets from an existing Secret, and allow CORS from the frontend's origin. Needs helm.
+# secrets from an existing Secret, allow CORS from the frontend's origin and link Setup Emails back to the
+# frontend. Needs helm.
 # Runs locally and in CI: ./scripts/chart-cluster-defaults.test.sh
 set -uo pipefail
 
@@ -59,6 +60,23 @@ rejects "the refusal of an invalid cors.allowedOrigin gives the frontend's origi
 with_port="$(render "$chart" --set cors.allowedOrigin=http://localhost:5173)" || exit 1
 assert "cors.allowedOrigin may name a port" \
   'has_line "$with_port" "QUARKUS_HTTP_CORS_ORIGINS: \"http://localhost:5173\""'
+
+assert "Setup Emails link back through the frontend client by default" \
+  'has_line "$defaults" "MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID: \"wandyhwarang-frontend\""'
+assert "Setup Emails redirect to the frontend by default" \
+  'has_line "$defaults" "MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI: \"https://wandyhwarang.dk/\""'
+other_setup="$(render "$chart" --set setupEmail.clientId=other-frontend \
+  --set setupEmail.redirectUri=https://frontend.example/)" || exit 1
+assert "setupEmail.clientId changes the Setup Email's client" \
+  'has_line "$other_setup" "MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID: \"other-frontend\""'
+assert "setupEmail.redirectUri changes the Setup Email's redirect" \
+  'has_line "$other_setup" "MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI: \"https://frontend.example/\""'
+rejects "an empty setupEmail.clientId is refused" "setupEmail.clientId is required" --set setupEmail.clientId=
+rejects "an empty setupEmail.redirectUri is refused" "setupEmail.redirectUri is required" --set setupEmail.redirectUri=
+for key in MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI; do
+  rejects "$key under config is refused in favour of setupEmail" "set setupEmail instead of config.$key" \
+    --set "config.$key=x"
+done
 
 assert "by default no Secret is rendered" '! has_line "$defaults" "kind: Secret"'
 existing="$(render "$chart" --set secrets.existingSecret=from-bitwarden)" || exit 1

@@ -113,6 +113,17 @@ public class MemberResource {
     }
 
     /**
+     * Sends the Member's Setup Email again, which after setup works as a password reset. Open to those who may edit the
+     * Member. 409 if the Member has no login, 502 if Keycloak fails, also when the Member's Keycloak user is gone.
+     */
+    @POST
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/setup-email")
+    public Uni<Void> sendSetupEmail(@PathParam("id") UUID id) {
+        return memberService.sendSetupEmail(id);
+    }
+
+    /**
      * Makes the Member with the request's email a Guardian of this Member. Only an Instructor of the Member's Clubs, or
      * an Admin, may do this. 404 if the Member is outside their Clubs or no Member has the email.
      */
