@@ -18,7 +18,9 @@ someone changes a role in the Keycloak console.
 ## Consequences
 
 - Reading a Member's Role costs a Keycloak call. That's why it is filled in
-  only for Admins, on a single Member, and not on the Member list.
+  only on a single Member, and not on the Member list. Admins get it for any
+  Member, and Instructors for Members of their own Clubs, so they can tell
+  whom they may mark as Former. Plain Members never get it.
 - A changed Role takes effect at the person's next token refresh, not at
   once.
 - The service account's `manage-users`, `view-users` and `query-users` are

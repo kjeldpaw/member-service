@@ -76,6 +76,19 @@ class FormerMemberEditIT {
     }
 
     @Test
+    void noEmailLeavesAFormerMembersEmailAsItIs() {
+        final var email = newEmail();
+        final var id = createFormer(email, CLUB_A);
+
+        update(TestRealm.ADMIN.token(), id, "Ole", null)
+                .statusCode(200)
+                .body("email", equalTo(email))
+                .body("firstName", equalTo("Ole"));
+
+        get(id).body("email", equalTo(email));
+    }
+
+    @Test
     void anEmailAnotherMemberHasIsAConflictThatChangesNothing() {
         final var email = newEmail();
         final var id = createFormer(email, CLUB_A);

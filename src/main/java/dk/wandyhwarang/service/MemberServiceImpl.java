@@ -216,36 +216,21 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * The database changes are flushed before the Keycloak user is deleted, so a change the database refuses never
-     * deletes the login. If Keycloak fails to delete it, the request fails and the transaction rolls back, so the
-     * Member is never Former while their login survives, as for {@link #delete}. A Member without a login has no
-     * Keycloak user to delete. The Member's Role is read from Keycloak first, as only Admins may take away a Role above
-     * {@link Role#MEMBER}; a Keycloak user that is already gone has none.
+     * The Member's Role is read from Keycloak first, as only Admins may take away a Role above {@link Role#MEMBER}; a
+     * Keycloak user that is already gone has none. Their Guardian links end, and {@link MemberLogins#makeFormer} takes
+     * away their login, in this transaction.
      */
     @WithTransaction
     @Override
     public Uni<Member> markFormer(UUID id) {
         return memberAccess.findForMarkFormer(id)
-                .invoke(Unchecked.consumer(member -> {
-                    if (member.isFormer()) {
-                        throw new AlreadyFormerException(id);
-                    }
-                }))
+                .invoke(member -> MemberStatuses.require(member, MemberStatus.ACTIVE, AlreadyFormerException::new))
                 .call(member -> member.hasLogin()
                         ? registerService.role(member.getKeycloakUserId().toString())
                                 .invoke(memberAccess::requireMayTakeAwayRole)
                         : Uni.createFrom().voidItem())
-                .chain(member -> {
-                    final var login = member.getKeycloakUserId();
-                    member.setStatus(MemberStatus.FORMER);
-                    member.setKeycloakUserId(null);
-                    return repository.endGuardianLinks(member)
-                            .chain(repository::flush)
-                            .chain(() -> login == null
-                                    ? Uni.createFrom().voidItem()
-                                    : registerService.unregister(login.toString()))
-                            .replaceWith(member);
-                })
+                .call(repository::endGuardianLinks)
+                .chain(logins::makeFormer)
                 .chain(repository::fetchDetails)
                 .map(mapper::map);
     }
@@ -267,11 +252,7 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public Uni<Member> makeActive(UUID id, String email) {
         return memberAccess.findEditable(id)
-                .invoke(Unchecked.consumer(member -> {
-                    if (!member.isFormer()) {
-                        throw new AlreadyActiveException(id);
-                    }
-                }))
+                .invoke(member -> MemberStatuses.require(member, MemberStatus.FORMER, AlreadyActiveException::new))
                 .chain(member -> logins.makeActive(member, email, this::mapWithRole));
     }
 

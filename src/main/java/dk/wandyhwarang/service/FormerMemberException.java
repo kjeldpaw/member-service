@@ -8,7 +8,10 @@ import java.util.UUID;
  */
 public class FormerMemberException extends RuntimeException {
 
+    /**
+     * @param refused what a Former Member can't do, such as "be given a login"
+     */
     public FormerMemberException(UUID memberId, String refused) {
-        super(String.format("Member with id = %s is a Former Member, so %s", memberId, refused));
+        super(String.format("Member with id = %s is a Former Member and can't %s", memberId, refused));
     }
 }

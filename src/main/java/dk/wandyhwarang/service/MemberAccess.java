@@ -28,7 +28,8 @@ import java.util.function.Supplier;
  * {@code /api/v1/profile} instead. Admins and Instructors see the Role of the Members they can see; only Admins change
  * it, and never their own. A Guardian sees and edits the Profiles of the Members they look after through
  * {@code /api/v1/profile/looked-after}, and only Instructors of the Member's Clubs and Admins link and end Guardians.
- * A user's Clubs are the Clubs of their own Member record. A Member the user may not see is reported as not found, so its existence is not revealed.
+ * A user's Clubs are the Clubs of their own Member record. A Member the user may not see is reported as not found, so
+ * its existence is not revealed.
  */
 @RequestScoped
 @RequiredArgsConstructor
