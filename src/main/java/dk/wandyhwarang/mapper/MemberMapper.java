@@ -34,7 +34,7 @@ public interface MemberMapper {
     @FromRequest
     MemberEntity map(CreateMemberRequest request);
 
-    // The email is the Keycloak username, so an update doesn't change it.
+    // The email is the Keycloak login, so the service changes it, in Keycloak too.
     // Updating a Member doesn't change their Clubs.
     @FromRequest
     @Mapping(target = "email", ignore = true)

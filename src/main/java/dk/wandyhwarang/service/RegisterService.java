@@ -41,6 +41,25 @@ public interface RegisterService {
     Uni<Void> sendSetupEmail(String userId);
 
     /**
+     * Changes the user's email, and their username to it where the realm allows it. The new email isn't verified yet,
+     * so Email verified is cleared. Fails with {@link AlreadyExistsException} if another Keycloak user has the email
+     * or username.
+     *
+     * @return the user's login from before, for {@link #restoreLogin}
+     */
+    Uni<KeycloakLogin> changeEmail(String userId, String email);
+
+    /**
+     * Gives the user back the login {@link #changeEmail} answered, to undo the change.
+     */
+    Uni<Void> restoreLogin(String userId, KeycloakLogin login);
+
+    /**
+     * Asks Keycloak to email the user a link for verifying their email address.
+     */
+    Uni<Void> sendVerifyEmail(String userId);
+
+    /**
      * Removes the Keycloak user. A user Keycloak does not know counts as removed; any other failure fails the
      * returned Uni.
      */

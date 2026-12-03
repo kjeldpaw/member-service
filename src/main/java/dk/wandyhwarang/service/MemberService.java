@@ -43,6 +43,11 @@ public interface MemberService {
      */
     Uni<Member> create(CreateMemberRequest request);
 
+    /**
+     * Updates the Member, and changes their email, also in Keycloak, if the request has a new one. The new email must
+     * be verified again, and an email to verify it is sent. A conflict if the Member has no login, or another Member
+     * or Keycloak user has the email.
+     */
     Uni<Member> update(UUID id, UpdateMemberRequest request);
 
     /**

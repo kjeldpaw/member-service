@@ -18,6 +18,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.unchecked.Unchecked;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.jbosslog.JBossLog;
@@ -127,13 +128,22 @@ public class MemberServiceImpl implements MemberService {
                 .map(mapper::map));
     }
 
-    @WithTransaction
+    /**
+     * In a session but no transaction: {@link MemberLogins#changeEmail} stores the update in a transaction of its own.
+     */
+    @WithSession
     @Override
     public Uni<Member> update(UUID id, UpdateMemberRequest request) {
         return memberAccess.findEditable(id)
-                .invoke(member -> mapper.map(request, member))
-                .chain(repository::fetchDetails)
-                .map(mapper::map);
+                .invoke(Unchecked.consumer(member -> {
+                    if (MemberLogins.changesEmail(member, request.email()) && memberAccess.isOwn(member)) {
+                        throw new ForbiddenException("You may not change your own email: another Admin does that");
+                    }
+                }))
+                .chain(member -> logins.changeEmail(member, request.email(), () -> {
+                    mapper.map(request, member);
+                    return repository.fetchDetails(member).map(mapper::map);
+                }));
     }
 
     /**

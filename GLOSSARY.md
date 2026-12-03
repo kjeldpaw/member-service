@@ -19,7 +19,9 @@ _Avoid_: Dojang, department
 **Member**:
 A person registered in Wandy Hwa Rang who belongs to one or more Clubs.
 Not the same as the `member` login role, which any person who can log in has.
-A Member may have a login, which is their email. A Member without a login,
+A Member may have a login, which is their email. An Admin, or an Instructor
+for the Members of their own Clubs, can change it; the Member then verifies
+the new address. A Member can't change their own. A Member without a login,
 such as a child, has no email and is looked after by their Guardians.
 _Avoid_: User, athlete, username, account, submember
 

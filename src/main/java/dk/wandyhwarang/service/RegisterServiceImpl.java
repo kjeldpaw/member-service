@@ -11,7 +11,9 @@ import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.jbosslog.JBossLog;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 
@@ -27,6 +29,12 @@ import java.util.stream.Stream;
 @ApplicationScoped
 public class RegisterServiceImpl implements RegisterService {
     private static final List<String> SETUP_ACTIONS = List.of("UPDATE_PASSWORD", "VERIFY_EMAIL");
+    private static final List<String> VERIFY_ACTIONS = List.of("VERIFY_EMAIL");
+    /**
+     * Keycloak's error for an attribute that can't be changed, such as the username when the realm doesn't allow
+     * editing it.
+     */
+    private static final String READ_ONLY_ATTRIBUTE = "error-user-attribute-read-only";
     /**
      * The realm roles that the Role decides. {@code member} is left alone: every user has it.
      */
@@ -108,16 +116,47 @@ public class RegisterServiceImpl implements RegisterService {
     }
 
     /**
-     * Every Setup Email asks for both actions, even when the email is already verified, and carries the configured
-     * lifespan, client and redirect, so no caller passes its own.
+     * Every Setup Email asks for both actions, even when the email is already verified.
      */
     @Override
     public Uni<Void> sendSetupEmail(String userId) {
+        return executeActionsEmail(userId, SETUP_ACTIONS);
+    }
+
+    /**
+     * The service account may not read whether the realm allows editing usernames, so the username is changed with the
+     * email and, if Keycloak answers that it is read-only, left as it is: login by email still works.
+     */
+    @Override
+    public Uni<KeycloakLogin> changeEmail(String userId, String email) {
         return blocking(() -> {
-            users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
-                    Math.toIntExact(setupEmail.lifespan().toSeconds()), SETUP_ACTIONS);
+            final var resource = users().get(userId);
+            final var user = resource.toRepresentation();
+            final var before = new KeycloakLogin(user.getUsername(), user.getEmail(), Boolean.TRUE.equals(user.isEmailVerified()));
+            try {
+                setLogin(resource, user, new KeycloakLogin(email, email, false));
+            } catch (WebApplicationException e) {
+                if (!isReadOnlyUsername(e)) {
+                    throw e;
+                }
+                setLogin(resource, user, new KeycloakLogin(before.username(), email, false));
+            }
+            return before;
+        });
+    }
+
+    @Override
+    public Uni<Void> restoreLogin(String userId, KeycloakLogin login) {
+        return blocking(() -> {
+            final var resource = users().get(userId);
+            setLogin(resource, resource.toRepresentation(), login);
             return null;
         });
+    }
+
+    @Override
+    public Uni<Void> sendVerifyEmail(String userId) {
+        return executeActionsEmail(userId, VERIFY_ACTIONS);
     }
 
     @Override
@@ -128,6 +167,44 @@ public class RegisterServiceImpl implements RegisterService {
                     throw new RegisterException(response.getStatus(), response.getStatusInfo().getReasonPhrase());
                 }
             }
+            return null;
+        });
+    }
+
+    /**
+     * Gives the user the login and saves them, failing with {@link AlreadyExistsException} if another user has its
+     * email or username.
+     */
+    private static void setLogin(UserResource resource, UserRepresentation user, KeycloakLogin login) {
+        user.setUsername(login.username());
+        user.setEmail(login.email());
+        user.setEmailVerified(login.emailVerified());
+        try {
+            resource.update(user);
+        } catch (WebApplicationException e) {
+            if (e.getResponse().getStatus() == 409) {
+                throw new AlreadyExistsException(login.email());
+            }
+            throw e;
+        }
+    }
+
+    private static boolean isReadOnlyUsername(WebApplicationException e) {
+        if (e.getResponse().getStatus() != 400) {
+            return false;
+        }
+        final var error = e.getResponse().readEntity(ErrorRepresentation.class);
+        return "username".equals(error.getField()) && READ_ONLY_ATTRIBUTE.equals(error.getErrorMessage());
+    }
+
+    /**
+     * Emails the user a link for the actions, with the configured lifespan, client and redirect, so no caller passes
+     * its own.
+     */
+    private Uni<Void> executeActionsEmail(String userId, List<String> actions) {
+        return blocking(() -> {
+            users().get(userId).executeActionsEmail(setupEmail.clientId(), setupEmail.redirectUri(),
+                    Math.toIntExact(setupEmail.lifespan().toSeconds()), actions);
             return null;
         });
     }
