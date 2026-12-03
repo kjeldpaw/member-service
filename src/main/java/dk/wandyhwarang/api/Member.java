@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-@Builder
+@Builder(toBuilder = true)
 public record Member(@NotEmpty UUID id,
                      @NotEmpty String firstName,
                      @NotEmpty String lastName,
@@ -51,17 +51,14 @@ public record Member(@NotEmpty UUID id,
     }
 
     public Member withRole(Role role) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
-                guardians, Optional.of(role), lookedAfter, setupEmailSent);
+        return toBuilder().role(Optional.of(role)).build();
     }
 
     public Member withLookedAfter(List<LookedAfterMember> lookedAfter) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
-                guardians, role, lookedAfter, setupEmailSent);
+        return toBuilder().lookedAfter(lookedAfter).build();
     }
 
     public Member withSetupEmailSent(boolean sent) {
-        return new Member(id, firstName, lastName, address, phone, email, dateOfBirth, clubs, graduation, references,
-                guardians, role, lookedAfter, Optional.of(sent));
+        return toBuilder().setupEmailSent(Optional.of(sent)).build();
     }
 }

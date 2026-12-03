@@ -29,10 +29,10 @@ public class MemberLogins {
      * another Member has the email.
      * <p>
      * As on create, the Keycloak user is removed again on a best-effort basis if anything after creating it fails,
-     * and the setup email is sent only once the link is safely stored. The Member answered says whether it was
-     * sent. To know that, the link is stored, and the
-     * Member mapped, in a transaction of its own: a failure to map, such as reading the Role, or to commit, rolls the
-     * link back and removes the Keycloak user. Call this within a session but not a transaction.
+     * and the Setup Email is sent only once the link is safely stored. The Member answered says whether it was sent.
+     * To know that the link is stored, it is stored, and the Member mapped, in a transaction of its own: a failure to
+     * map, such as reading the Role, or to commit, rolls the link back and removes the Keycloak user. Call this within
+     * a session but not a transaction.
      *
      * @param map maps the linked Member for the response, inside the transaction
      */
@@ -60,7 +60,7 @@ public class MemberLogins {
     Uni<Boolean> sendSetupEmail(String userId) {
         return registerService.sendSetupEmail(userId)
                 .replaceWith(true)
-                .onFailure().invoke(e -> log.warnf(e, "Could not send setup email to Keycloak user %s", userId))
+                .onFailure().invoke(e -> log.warnf(e, "Could not send Setup Email to Keycloak user %s", userId))
                 .onFailure().recoverWithItem(false);
     }
 

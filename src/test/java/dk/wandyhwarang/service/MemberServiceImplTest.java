@@ -61,20 +61,28 @@ class MemberServiceImplTest {
      * Fails the next commit when set, after the work in the transaction has succeeded.
      */
     RuntimeException commitFailure;
+    /**
+     * Whether work is running in a transaction that has not yet committed.
+     */
+    boolean inTransaction;
     ClubEntity club;
     Member dto;
 
     @BeforeEach
     void setUp() {
-        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
-                new MemberLogins(repository, registerService, new Transactions() {
-                    @Override
-                    public <T> Uni<T> run(Supplier<Uni<T>> work) {
-                        return work.get().chain(result -> commitFailure == null
+        final var transactions = new Transactions() {
+            @Override
+            public <T> Uni<T> run(Supplier<Uni<T>> work) {
+                inTransaction = true;
+                return work.get()
+                        .eventually(() -> inTransaction = false)
+                        .chain(result -> commitFailure == null
                                 ? Uni.createFrom().item(result)
                                 : Uni.createFrom().failure(commitFailure));
-                    }
-                }));
+            }
+        };
+        service = new MemberServiceImpl(memberAccess, mapper, repository, clubRepository, registerService,
+                transactions, new MemberLogins(repository, registerService, transactions));
         club = TestData.club();
         dto = TestData.member();
         lenient().when(repository.fetchDetails(any())).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
@@ -160,6 +168,30 @@ class MemberServiceImplTest {
         assertEquals(Set.of(club), entity.getClubs());
         verify(registerService).sendSetupEmail(userId.toString());
         verify(registerService, never()).unregister(anyString());
+    }
+
+    @Test
+    void createSendsTheSetupEmailOnlyOnceTheMemberIsCommitted() {
+        final var request = createRequest();
+        final var userId = stubCreate(request);
+        when(registerService.sendSetupEmail(userId)).thenAnswer(invocation -> inTransaction
+                ? Uni.createFrom().failure(new AssertionError("Setup Email sent before commit"))
+                : Uni.createFrom().voidItem());
+
+        assertEquals(Optional.of(true), service.create(request).await().indefinitely().setupEmailSent());
+        verify(registerService).sendSetupEmail(userId);
+    }
+
+    @Test
+    void createRemovesKeycloakUserAndSendsNoSetupEmailWhenTheCommitFails() {
+        final var request = createRequest();
+        final var userId = stubCreate(request);
+        when(registerService.unregister(userId)).thenReturn(Uni.createFrom().voidItem());
+        commitFailure = new IllegalStateException("Commit failed");
+
+        assertThrows(IllegalStateException.class, () -> service.create(request).await().indefinitely());
+        verify(registerService).unregister(userId);
+        verify(registerService, never()).sendSetupEmail(anyString());
     }
 
     @Test

@@ -2,7 +2,6 @@ package dk.wandyhwarang.it;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
-import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -12,10 +11,11 @@ import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import static dk.wandyhwarang.it.TestRealm.CLUB_A;
 import static dk.wandyhwarang.it.TestRealm.CLUB_C;
+import static dk.wandyhwarang.it.MemberRequests.createWithoutLogin;
+import static dk.wandyhwarang.it.MemberRequests.giveLogin;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -50,7 +50,7 @@ class SetupEmailSentIT {
                 .then().statusCode(201)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -62,7 +62,7 @@ class SetupEmailSentIT {
                 .statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -74,7 +74,7 @@ class SetupEmailSentIT {
                 .statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -90,7 +90,7 @@ class SetupEmailSentIT {
                 .then().statusCode(200)
                 .body("setupEmailSent", equalTo(true));
 
-        Mailpit.setupEmailTo(email);
+        Mailpit.setupEmailTo(email).assertLinksBackToTheApp();
     }
 
     @Test
@@ -120,23 +120,6 @@ class SetupEmailSentIT {
                 .then().statusCode(200)
                 .body("firstName", equalTo("Kimmy"))
                 .body("$", not(hasKey("setupEmailSent")));
-    }
-
-    private static ValidatableResponse giveLogin(String token, String id, String email) {
-        return given()
-                .auth().oauth2(token)
-                .contentType("application/json").body(Map.of("email", email))
-                .post(MEMBERS + "/{id}/login", id)
-                .then();
-    }
-
-    private static String createWithoutLogin(UUID club) {
-        return given()
-                .auth().oauth2(TestRealm.ADMIN.token())
-                .contentType("application/json").body(MemberRequests.memberBodyWithoutEmail(club))
-                .post(MEMBERS)
-                .then().statusCode(201)
-                .extract().path("id");
     }
 
     /**

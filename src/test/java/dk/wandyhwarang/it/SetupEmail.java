@@ -12,11 +12,29 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 /**
  * A Setup Email as Mailpit received it: who it went to, its subject and the link it carries to Keycloak's action
  * token endpoint.
  */
 public record SetupEmail(String to, String subject, URI link) {
+
+    /**
+     * The action token the integration test profile configures: the frontend client, its redirect, and a week.
+     */
+    private static final ActionToken CONFIGURED = new ActionToken("wandyhwarang-frontend", "http://localhost:3000/",
+            Duration.ofDays(7));
+
+    /**
+     * Asserts the link goes to Keycloak's action token endpoint and its token carries the configured client, redirect
+     * and lifespan, so the person ends up back in the app.
+     */
+    public SetupEmail assertLinksBackToTheApp() {
+        assertEquals("/realms/wandyhwarang/login-actions/action-token", link.getPath());
+        assertEquals(CONFIGURED, actionToken());
+        return this;
+    }
 
     /**
      * The decoded value of the link's query parameter, such as {@code key}.
