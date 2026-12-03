@@ -35,6 +35,7 @@ public class MemberServiceImpl implements MemberService {
     private final MemberRepository repository;
     private final ClubRepository clubRepository;
     private final RegisterService registerService;
+    private final Transactions transactions;
     private final MemberLogins logins;
 
     @WithSession
@@ -66,7 +67,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * The caller already has a Keycloak user, so none is created and no setup email is sent. The new Member is linked
+     * The caller already has a Keycloak user, so none is created and no Setup Email is sent. The new Member is linked
      * to that user, and gets its id as their own id too.
      */
     @WithTransaction
@@ -84,13 +85,15 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. If persisting
-     * the member fails, the Keycloak user is removed again on a best-effort basis, so the persist failure is what the
-     * caller sees. The setup email is only sent once the member is stored, and the answer says whether it was sent. The Role and the Clubs are checked and found before anything is
-     * created, so a forbidden request or an unknown Club never reaches Keycloak. A Role above {@link Role#MEMBER} is
-     * assigned before the member is stored, and a failure to assign it removes the Keycloak user in the same way.
+     * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. The Member
+     * is stored, and mapped, in a transaction of its own; if that fails, including its commit, the Keycloak user is
+     * removed again on a best-effort basis, so the store failure is what the caller sees. The Setup Email is sent only
+     * once the Member is safely stored (ADR 0004), as when a login is given, and the answer says whether it was sent.
+     * The Role and the Clubs are checked and found before anything is created, so a forbidden request or an unknown
+     * Club never reaches Keycloak. A Role above {@link Role#MEMBER} is assigned before the Member is stored, and a
+     * failure to assign it removes the Keycloak user in the same way. Runs in a session but not a transaction.
      */
-    @WithTransaction
+    @WithSession
     @Override
     public Uni<Member> create(CreateMemberRequest request) {
         if (!request.hasLogin()) {
@@ -101,27 +104,27 @@ public class MemberServiceImpl implements MemberService {
                 .chain(() -> findClubs(request.clubIds()))
                 .chain(clubs -> registerService.register(request)
                         .chain(userId -> assignRole(userId, request.role())
-                                .chain(() -> persist(UUID.fromString(userId), mapper.map(request), clubs))
+                                .chain(() -> transactions.run(() -> persist(UUID.fromString(userId), mapper.map(request), clubs)
+                                        .map(mapper::map)))
                                 .onFailure().call(() -> registerService.unregister(userId)
                                         .onFailure().invoke(e -> log.warnf(e, "Could not remove Keycloak user %s", userId))
                                         .onFailure().recoverWithNull())
-                                .chain(member -> logins.sendSetupEmail(userId)
-                                        .map(sent -> mapper.map(member).withSetupEmailSent(sent)))))
+                                .chain(member -> logins.sendSetupEmail(userId).map(member::withSetupEmailSent))))
                 .map(member -> memberAccess.isAdmin() ? member.withRole(request.role()) : member);
     }
 
     /**
-     * A Member without a login has no Keycloak user, so none is created and no setup email is sent. Nor do they have a
+     * A Member without a login has no Keycloak user, so none is created and no Setup Email is sent. Nor do they have a
      * Role, so asking for one above {@link Role#MEMBER} is refused. They get a fresh id and no link.
      */
     private Uni<Member> createWithoutLogin(CreateMemberRequest request) {
         if (request.role() != Role.MEMBER) {
             return Uni.createFrom().failure(new BadRequestException("A Member without an email has no login, so no Role"));
         }
-        return memberAccess.requireEditableClubs(request.clubIds())
+        return transactions.run(() -> memberAccess.requireEditableClubs(request.clubIds())
                 .chain(() -> findClubs(request.clubIds()))
                 .chain(clubs -> persist(UUID.randomUUID(), null, mapper.map(request), clubs))
-                .map(mapper::map);
+                .map(mapper::map));
     }
 
     @WithTransaction
