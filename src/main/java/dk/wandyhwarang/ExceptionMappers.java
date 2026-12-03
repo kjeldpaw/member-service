@@ -1,6 +1,7 @@
 package dk.wandyhwarang;
 
 import dk.wandyhwarang.api.ErrorMessage;
+import dk.wandyhwarang.service.AlreadyActiveException;
 import dk.wandyhwarang.service.AlreadyExistsException;
 import dk.wandyhwarang.service.AlreadyFormerException;
 import dk.wandyhwarang.service.ExaminesGraduationException;
@@ -47,6 +48,11 @@ public class ExceptionMappers {
 
     @ServerExceptionMapper
     public Response alreadyFormer(AlreadyFormerException exception) {
+        return conflict(exception);
+    }
+
+    @ServerExceptionMapper
+    public Response alreadyActive(AlreadyActiveException exception) {
         return conflict(exception);
     }
 

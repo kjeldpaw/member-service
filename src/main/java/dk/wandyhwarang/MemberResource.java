@@ -129,6 +129,32 @@ public class MemberResource {
     }
 
     /**
+     * Makes a Former Member Active again. With an email they are given a login with it and sent the Setup Email, as
+     * when a login is given; without one they are Active without a login, and lose the email they had. Open to those
+     * who may edit the Member. 409 if the Member is already Active, or another Member or Keycloak user has the email.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/active")
+    public Uni<Member> makeActive(@PathParam("id") UUID id, @Valid MakeActiveRequest request) {
+        return memberService.makeActive(id, request == null ? null : request.email());
+    }
+
+    /**
+     * Makes a Former Member Active again without a login, for a request with no body. See
+     * {@link #makeActive(UUID, MakeActiveRequest)}.
+     */
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/active")
+    public Uni<Member> makeActiveWithoutBody(@PathParam("id") UUID id) {
+        return memberService.makeActive(id, null);
+    }
+
+    /**
      * Sends the Member's Setup Email again, which after setup works as a password reset. Open to those who may edit the
      * Member. 409 if the Member has no login, 502 if Keycloak fails, also when the Member's Keycloak user is gone.
      */
