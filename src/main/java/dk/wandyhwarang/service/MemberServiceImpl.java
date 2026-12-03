@@ -225,6 +225,21 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
+     * In a session but no transaction: {@link MemberLogins#makeActive} stores the change in a transaction of its own.
+     */
+    @WithSession
+    @Override
+    public Uni<Member> makeActive(UUID id, String email) {
+        return memberAccess.findEditable(id)
+                .invoke(Unchecked.consumer(member -> {
+                    if (!member.isFormer()) {
+                        throw new AlreadyActiveException(id);
+                    }
+                }))
+                .chain(member -> logins.makeActive(member, email, this::mapWithRoleForAdmin));
+    }
+
+    /**
      * A Member without a login has no Keycloak user to send it to, so it is refused. Unlike the Setup Email sent when a
      * login is given, a failure to send fails the request: sending it is all the request does.
      */

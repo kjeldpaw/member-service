@@ -1,6 +1,7 @@
 package dk.wandyhwarang.service;
 
 import dk.wandyhwarang.api.Member;
+import dk.wandyhwarang.api.MemberStatus;
 import dk.wandyhwarang.entity.MemberEntity;
 import dk.wandyhwarang.repository.MemberRepository;
 import io.smallrye.mutiny.Uni;
@@ -41,12 +42,44 @@ public class MemberLogins {
         if (member.hasLogin()) {
             return Uni.createFrom().failure(new HasLoginException(member.getId()));
         }
+        return login(member, email, () -> {}, map);
+    }
+
+    /**
+     * Makes a Former Member Active again (ADR 0007). With an email, they are given a login with it as by {@link #give},
+     * and become Active in the same transaction as the link is stored, so a failure leaves them Former. The email may be
+     * the one they already have as a contact address, but not one another Member or Keycloak user has. Without an
+     * email, they become Active without a login and their email is cleared. Call this within a session but not a
+     * transaction.
+     *
+     * @param map maps the Active Member for the response, inside the transaction
+     */
+    public Uni<Member> makeActive(MemberEntity member, String email, Function<MemberEntity, Uni<Member>> map) {
+        if (email != null) {
+            return login(member, email, () -> member.setStatus(MemberStatus.ACTIVE), map);
+        }
+        return transactions.run(() -> {
+            member.setStatus(MemberStatus.ACTIVE);
+            member.setEmail(null);
+            return flush(member).chain(repository::fetchDetails).chain(map::apply);
+        });
+    }
+
+    /**
+     * Creates the Keycloak user and links the Member to it, applying the other changes in the same transaction. See
+     * {@link #give}.
+     */
+    private Uni<Member> login(MemberEntity member, String email, Runnable alsoChange,
+                              Function<MemberEntity, Uni<Member>> map) {
         // Concurrent requests can all pass this check; the database constraints are the backstop, see link.
-        return requireUnused(email)
+        return requireUnusedByOthers(member, email)
                 .chain(() -> registerService.register(email, member.getFirstName(), member.getLastName()))
-                .chain(userId -> transactions.run(() -> link(member, email, UUID.fromString(userId))
-                                .chain(repository::fetchDetails)
-                                .chain(map::apply))
+                .chain(userId -> transactions.run(() -> {
+                            alsoChange.run();
+                            return link(member, email, UUID.fromString(userId))
+                                    .chain(repository::fetchDetails)
+                                    .chain(map::apply);
+                        })
                         .onFailure().call(() -> bestEffort(registerService.unregister(userId),
                                 "Could not remove Keycloak user %s", userId))
                         .chain(linked -> sendSetupEmail(userId).map(linked::withSetupEmailSent)));
@@ -105,6 +138,16 @@ public class MemberLogins {
                 .replaceWith(true)
                 .onFailure().invoke(e -> log.warnf(e, "Could not send Setup Email to Keycloak user %s", userId))
                 .onFailure().recoverWithItem(false);
+    }
+
+    /**
+     * Fails with {@link AlreadyExistsException} if a Member other than this one has the email.
+     */
+    private Uni<Void> requireUnusedByOthers(MemberEntity member, String email) {
+        return repository.findByEmail(email)
+                .onItem().ifNotNull().transform(other -> other.getId().equals(member.getId()) ? null : other)
+                .onItem().ifNotNull().failWith(() -> new AlreadyExistsException(email))
+                .replaceWithVoid();
     }
 
     /**
