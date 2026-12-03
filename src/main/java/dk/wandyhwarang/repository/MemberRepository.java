@@ -63,6 +63,17 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
+     * Ends every Guardian link the Member is on, both as Guardian and as the Member looked after.
+     */
+    public Uni<Void> endGuardianLinks(MemberEntity member) {
+        return getSession()
+                .chain(session -> session.createNativeQuery("delete from guardians where member_id = :id or guardian_id = :id")
+                        .setParameter("id", member.getId())
+                        .executeUpdate())
+                .replaceWithVoid();
+    }
+
+    /**
      * Deletes the Member with the records that depend on them: their References, their Graduation history, their
      * Club links and their place as examiner on other Members' Graduations. Those Graduations themselves are kept.
      */
