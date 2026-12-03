@@ -4,6 +4,7 @@ import dk.wandyhwarang.TestData;
 import dk.wandyhwarang.api.Address;
 import dk.wandyhwarang.api.CreateMemberRequest;
 import dk.wandyhwarang.api.Member;
+import dk.wandyhwarang.api.MemberStatus;
 import dk.wandyhwarang.api.Role;
 import dk.wandyhwarang.api.UpdateMemberRequest;
 import dk.wandyhwarang.entity.ClubEntity;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -294,7 +296,7 @@ class MemberServiceImplTest {
         final var userId = UUID.randomUUID().toString();
         final var member = stubGiveLogin("kim@example.com", userId);
         when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
-        when(memberAccess.isAdmin()).thenReturn(true);
+        when(memberAccess.seesRoles()).thenReturn(true);
         when(registerService.role(userId)).thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
 
         assertThrows(RegisterException.class,
@@ -377,6 +379,43 @@ class MemberServiceImplTest {
         when(registerService.unregister(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
 
         assertThrows(RegisterException.class, () -> service.delete(entity.getId()).await().indefinitely());
+    }
+
+    /**
+     * Stubs marking the Member Former as far as deleting their Keycloak user, which answers with the given result.
+     */
+    private void stubMarkFormer(MemberEntity entity, Uni<Void> unregistered) {
+        when(memberAccess.findForMarkFormer(entity.getId())).thenReturn(Uni.createFrom().item(entity));
+        when(registerService.role(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().item(Optional.of(Role.MEMBER)));
+        when(repository.endGuardianLinks(entity)).thenReturn(Uni.createFrom().voidItem());
+        when(repository.flush()).thenAnswer(invocation -> {
+            // The database must already hold the Former Member without a login when it is flushed
+            assertEquals(MemberStatus.FORMER, entity.getStatus());
+            assertNull(entity.getKeycloakUserId());
+            return Uni.createFrom().voidItem();
+        });
+        when(registerService.unregister(entity.getId().toString())).thenReturn(unregistered);
+    }
+
+    @Test
+    void markFormerFlushesTheDatabaseBeforeDeletingTheKeycloakUser() {
+        final var entity = TestData.member(club);
+        stubMarkFormer(entity, Uni.createFrom().voidItem());
+
+        service.markFormer(entity.getId()).await().indefinitely();
+
+        final var order = inOrder(repository, registerService);
+        order.verify(repository).endGuardianLinks(entity);
+        order.verify(repository).flush();
+        order.verify(registerService).unregister(entity.getId().toString());
+    }
+
+    @Test
+    void markFormerFailsWhenTheKeycloakUserCannotBeDeleted() {
+        final var entity = TestData.member(club);
+        stubMarkFormer(entity, Uni.createFrom().failure(new RegisterException(500, "Keycloak down")));
+
+        assertThrows(RegisterException.class, () -> service.markFormer(entity.getId()).await().indefinitely());
     }
 
     @Test
@@ -553,7 +592,7 @@ class MemberServiceImplTest {
         final var request = createRequest(Set.of(club.getId()), Role.INSTRUCTOR);
         final var userId = stubCreate(request);
         when(registerService.assignRole(userId, Role.INSTRUCTOR)).thenReturn(Uni.createFrom().voidItem());
-        when(memberAccess.isAdmin()).thenReturn(true);
+        when(memberAccess.seesRoles()).thenReturn(true);
 
         final var result = service.create(request).await().indefinitely();
 
@@ -562,7 +601,7 @@ class MemberServiceImplTest {
     }
 
     @Test
-    void instructorCreatesMemberWithoutGettingTheRoleBack() {
+    void createAnswersWithoutTheRoleWhenTheCallerDoesNotSeeRoles() {
         final var request = createRequest();
         stubCreate(request);
 
@@ -595,7 +634,7 @@ class MemberServiceImplTest {
     void adminSeesTheRoleOfAMember() {
         final var entity = TestData.member(club);
         when(memberAccess.findVisible(entity.getId())).thenReturn(Uni.createFrom().item(entity));
-        when(memberAccess.isAdmin()).thenReturn(true);
+        when(memberAccess.seesRoles()).thenReturn(true);
         when(registerService.role(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().item(Optional.of(Role.ADMIN)));
 
         assertEquals(Optional.of(Role.ADMIN), service.findById(entity.getId()).await().indefinitely().role());
@@ -605,14 +644,14 @@ class MemberServiceImplTest {
     void adminSeesAMemberWithoutKeycloakUserWithoutRole() {
         final var entity = TestData.member(club);
         when(memberAccess.findVisible(entity.getId())).thenReturn(Uni.createFrom().item(entity));
-        when(memberAccess.isAdmin()).thenReturn(true);
+        when(memberAccess.seesRoles()).thenReturn(true);
         when(registerService.role(entity.getKeycloakUserId().toString())).thenReturn(Uni.createFrom().item(Optional.empty()));
 
         assertEquals(Optional.empty(), service.findById(entity.getId()).await().indefinitely().role());
     }
 
     @Test
-    void instructorDoesNotSeeTheRoleOfAMember() {
+    void plainMemberDoesNotSeeTheRoleOfAMember() {
         final var entity = TestData.member(club);
         when(memberAccess.findVisible(entity.getId())).thenReturn(Uni.createFrom().item(entity));
 

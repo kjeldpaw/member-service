@@ -107,6 +107,18 @@ public class MemberResource {
     }
 
     /**
+     * Marks an Active Member as Former: ends their Guardian links and deletes their login, which takes their Role with
+     * it, but keeps their email as a contact address. 409 if the Member is already Former.
+     */
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/former")
+    public Uni<Member> markFormer(@PathParam("id") UUID id) {
+        return memberService.markFormer(id);
+    }
+
+    /**
      * Gives a Member without a login their own login with the request's email, and sends them the setup email. Open to
      * those who may edit the Member. 409 if the Member already has a login or is a Former Member, or another Member has
      * the email.
