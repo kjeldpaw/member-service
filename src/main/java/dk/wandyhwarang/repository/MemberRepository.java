@@ -1,5 +1,6 @@
 package dk.wandyhwarang.repository;
 
+import dk.wandyhwarang.api.MemberStatus;
 import dk.wandyhwarang.entity.MemberEntity;
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Sort;
@@ -24,10 +25,11 @@ public class MemberRepository implements PanacheRepositoryBase<MemberEntity, UUI
     }
 
     /**
-     * Finds the Members of every Club who have at least one Graduation, ordered by last name and then first name.
+     * Finds the Active Members of every Club who have at least one Graduation, ordered by last name and then first
+     * name. A Former Member is never Eligible, so they are left out (ADR 0007).
      */
-    public Uni<List<MemberEntity>> findGraduated() {
-        return find("graduation is not null", NameSearch.byName()).list();
+    public Uni<List<MemberEntity>> findActiveGraduated() {
+        return find("graduation is not null and status = ?1", NameSearch.byName(), MemberStatus.ACTIVE).list();
     }
 
     /**

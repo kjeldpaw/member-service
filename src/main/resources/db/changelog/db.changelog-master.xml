@@ -534,4 +534,17 @@
         </createIndex>
     </changeSet>
 
+    <!-- Every Member is Active or Former (ADR 0007); existing Members are Active. A Former Member has no Keycloak
+         user, so no login link. Their email, if any, stays under the unique index on lower(email). -->
+    <changeSet id="1.11.0-member-status" author="kjeldpaw">
+        <addColumn tableName="members">
+            <column name="status" type="VARCHAR(16)" defaultValue="ACTIVE">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE members ADD CONSTRAINT members_status_check CHECK (status IN ('ACTIVE', 'FORMER'))</sql>
+        <sql>ALTER TABLE members ADD CONSTRAINT members_former_without_login
+            CHECK (status &lt;&gt; 'FORMER' OR keycloak_user_id IS NULL)</sql>
+    </changeSet>
+
 </databaseChangeLog>

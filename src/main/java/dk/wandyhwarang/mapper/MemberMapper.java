@@ -35,18 +35,21 @@ public interface MemberMapper {
     MemberEntity map(CreateMemberRequest request);
 
     // The email is the Keycloak login, so the service changes it, in Keycloak too.
-    // Updating a Member doesn't change their Clubs.
+    // Updating a Member doesn't change their Clubs or their status.
     @FromRequest
     @Mapping(target = "email", ignore = true)
+    @Mapping(target = "status", ignore = true)
     MemberEntity map(UpdateMemberRequest request, @MappingTarget MemberEntity entity);
 
-    // The email comes from the logged-in person's token
+    // The email comes from the logged-in person's token. Someone who logs in is Active.
     @FromRequest
+    @Mapping(target = "status", ignore = true)
     MemberEntity map(CreateProfileRequest request, String email);
 
-    // A person cannot change their own email, which is their Keycloak login, or their own Clubs.
+    // A person cannot change their own email, which is their Keycloak login, their own Clubs or their status.
     @FromRequest
     @Mapping(target = "email", ignore = true)
+    @Mapping(target = "status", ignore = true)
     MemberEntity map(UpdateProfileRequest request, @MappingTarget MemberEntity entity);
 
     /**

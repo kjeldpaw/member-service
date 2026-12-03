@@ -21,7 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * A Member is Eligible for their next Belt on a date when, by one calendar month after that date, they will have held
+ * An Active Member is Eligible for their next Belt on a date when, by one calendar month after that date, they will have held
  * their current Belt for at least its wait time. Only a Dan or Poom counts as a next Belt here; which one follows
  * from {@link Grade#nextBlackBelt}, with the Member's age taken on the date itself. A Member whose date of birth is not
  * known goes for a Dan.
@@ -40,7 +40,7 @@ public class EligibleServiceImpl implements EligibleService {
     @WithSession
     public Uni<List<EligibleMember>> findEligible(LocalDate date) {
         return beltRepository.findAll().list()
-                .chain(belts -> memberRepository.findGraduated()
+                .chain(belts -> memberRepository.findActiveGraduated()
                         .map(members -> eligible(members, belts, date)));
     }
 
