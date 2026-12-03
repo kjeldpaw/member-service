@@ -155,7 +155,7 @@ class MemberServiceImplTest {
 
         final var result = service.create(request).await().indefinitely();
 
-        assertSame(dto, result);
+        assertEquals(dto.withSetupEmailSent(true), result);
         assertEquals(userId, entity.getId());
         assertEquals(Set.of(club), entity.getClubs());
         verify(registerService).sendSetupEmail(userId.toString());
@@ -273,11 +273,27 @@ class MemberServiceImplTest {
         when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
         when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().voidItem());
 
-        service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
+        final var result = service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
 
+        assertEquals(Optional.of(true), result.setupEmailSent());
         assertEquals(UUID.fromString(userId), member.getKeycloakUserId());
         assertEquals("kim@example.com", member.getEmail());
         verify(registerService).sendSetupEmail(userId);
+        verify(registerService, never()).unregister(anyString());
+    }
+
+    @Test
+    void giveLoginKeepsTheLoginAndSaysTheSetupEmailWasNotSentWhenItFails() {
+        final var userId = UUID.randomUUID().toString();
+        final var member = stubGiveLogin("kim@example.com", userId);
+        when(repository.flush()).thenReturn(Uni.createFrom().voidItem());
+        when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().failure(new RegisterException(500, "No SMTP server")));
+
+        final var result = service.giveLogin(member.getId(), "kim@example.com").await().indefinitely();
+
+        assertEquals(Optional.of(false), result.setupEmailSent());
+        assertEquals(UUID.fromString(userId), member.getKeycloakUserId());
+        assertEquals("kim@example.com", member.getEmail());
         verify(registerService, never()).unregister(anyString());
     }
 
@@ -337,7 +353,10 @@ class MemberServiceImplTest {
         when(repository.persistAndFlush(any(MemberEntity.class))).thenAnswer(invocation -> Uni.createFrom().item(invocation.<MemberEntity>getArgument(0)));
         when(registerService.sendSetupEmail(userId)).thenReturn(Uni.createFrom().failure(new RuntimeException("No SMTP server")));
 
-        assertSame(dto, service.create(request).await().indefinitely());
+        final var created = service.create(request).await().indefinitely();
+
+        assertEquals(Optional.of(false), created.setupEmailSent());
+        assertEquals(dto.id(), created.id());
         verify(registerService, never()).unregister(anyString());
     }
 

@@ -86,7 +86,7 @@ public class MemberServiceImpl implements MemberService {
     /**
      * Creates the Keycloak user first, so the Member can be linked to it and use its id as their own id. If persisting
      * the member fails, the Keycloak user is removed again on a best-effort basis, so the persist failure is what the
-     * caller sees. The setup email is only sent once the member is stored. The Role and the Clubs are checked and found before anything is
+     * caller sees. The setup email is only sent once the member is stored, and the answer says whether it was sent. The Role and the Clubs are checked and found before anything is
      * created, so a forbidden request or an unknown Club never reaches Keycloak. A Role above {@link Role#MEMBER} is
      * assigned before the member is stored, and a failure to assign it removes the Keycloak user in the same way.
      */
@@ -105,10 +105,8 @@ public class MemberServiceImpl implements MemberService {
                                 .onFailure().call(() -> registerService.unregister(userId)
                                         .onFailure().invoke(e -> log.warnf(e, "Could not remove Keycloak user %s", userId))
                                         .onFailure().recoverWithNull())
-                                .call(() -> registerService.sendSetupEmail(userId)
-                                        .onFailure().invoke(e -> log.warnf(e, "Could not send setup email to Keycloak user %s", userId))
-                                        .onFailure().recoverWithNull())))
-                .map(mapper::map)
+                                .chain(member -> logins.sendSetupEmail(userId)
+                                        .map(sent -> mapper.map(member).withSetupEmailSent(sent)))))
                 .map(member -> memberAccess.isAdmin() ? member.withRole(request.role()) : member);
     }
 
