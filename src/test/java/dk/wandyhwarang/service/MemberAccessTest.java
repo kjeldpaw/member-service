@@ -279,12 +279,15 @@ class MemberAccessTest {
     }
 
     @Test
-    void onlyAnAdminIsAdmin() {
+    void adminsAndInstructorsSeeRolesButPlainMembersDont() {
+        loggedInWith("member");
+        assertFalse(access.seesRoles());
+
         loggedInWith("member", "instructor");
-        assertFalse(access.isAdmin());
+        assertTrue(access.seesRoles());
 
         loggedInWith("admin");
-        assertTrue(access.isAdmin());
+        assertTrue(access.seesRoles());
     }
 
     @Test

@@ -16,7 +16,7 @@ public interface MemberService {
     Uni<List<Member>> findAll();
 
     /**
-     * The Member, with their Role if the current user is an Admin.
+     * The Member, with their Role if the current user is an Admin or Instructor.
      */
     Uni<Member> findById(UUID id);
 
@@ -39,7 +39,7 @@ public interface MemberService {
 
     /**
      * Creates the Member and their Keycloak user, with the requested Role. Only Admins may ask for a Role above
-     * {@link Role#MEMBER}, and only they get the Role back.
+     * {@link Role#MEMBER}. Admins and Instructors get the Role back.
      */
     Uni<Member> create(CreateMemberRequest request);
 
@@ -71,6 +71,13 @@ public interface MemberService {
      * is not an error.
      */
     Uni<Void> delete(UUID id);
+
+    /**
+     * Marks an Active Member as Former: ends every Guardian link they are on, on either side, removes their login link
+     * and then deletes their Keycloak user, which takes their Role with it. Their email is kept as a contact address.
+     * Fails with {@link AlreadyFormerException} if the Member is already Former.
+     */
+    Uni<Member> markFormer(UUID id);
 
     /**
      * Gives a Member without a login their own login with the email, which makes them a Plain Member. Open to those who

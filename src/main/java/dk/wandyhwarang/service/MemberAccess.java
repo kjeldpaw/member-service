@@ -16,6 +16,7 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -24,10 +25,10 @@ import java.util.function.Supplier;
  * Loads Members on behalf of the current user. Admins can see and edit all Members. Instructors can see and edit the
  * Members who share at least one Club with them. A plain Member (neither Admin nor Instructor) can see only their own
  * Member record, and edit none through {@code /api/v1/members}; they edit their own Profile through
- * {@code /api/v1/profile} instead. Only Admins see and change a Member's Role, and never their own. A Guardian sees
- * and edits the Profiles of the Members they look after through {@code /api/v1/profile/looked-after}, and only
- * Instructors of the Member's Clubs and Admins link and end Guardians. A user's Clubs are the Clubs of their own Member
- * record. A Member the user may not see is reported as not found, so its existence is not revealed.
+ * {@code /api/v1/profile} instead. Admins and Instructors see the Role of the Members they can see; only Admins change
+ * it, and never their own. A Guardian sees and edits the Profiles of the Members they look after through
+ * {@code /api/v1/profile/looked-after}, and only Instructors of the Member's Clubs and Admins link and end Guardians.
+ * A user's Clubs are the Clubs of their own Member record. A Member the user may not see is reported as not found, so its existence is not revealed.
  */
 @RequestScoped
 @RequiredArgsConstructor
@@ -117,10 +118,34 @@ public class MemberAccess {
     }
 
     /**
-     * Whether the current user is an Admin, who may see every Member's Role.
+     * Loads a Member the current user may mark as Former: Admins any Member, Instructors the Members of their Clubs, as
+     * for {@link #findEditable}. Nobody may mark themselves. Whether the Member's Role allows it is checked by
+     * {@link #requireMayTakeAwayRole} once the Role is known.
      */
-    public boolean isAdmin() {
-        return level() == Level.ADMIN;
+    public Uni<MemberEntity> findForMarkFormer(UUID id) {
+        return findEditable(id).invoke(Unchecked.consumer(member -> {
+            if (isOwn(member)) {
+                throw new ForbiddenException("You may not mark yourself as Former");
+            }
+        }));
+    }
+
+    /**
+     * Fails unless the current user may take away the Role, as marking a Member Former does: Admins any Role,
+     * Instructors only the lowest. A Member without a Role, having no login, may be marked by both.
+     */
+    public void requireMayTakeAwayRole(Optional<Role> role) {
+        if (level() != Level.ADMIN && role.filter(r -> r != Role.MEMBER).isPresent()) {
+            throw new ForbiddenException("Only Admins may mark an Instructor or Admin as Former");
+        }
+    }
+
+    /**
+     * Whether the current user sees the Role of the Members they can see: Admins and Instructors do, Plain Members
+     * don't, not even their own.
+     */
+    public boolean seesRoles() {
+        return level() != Level.PLAIN_MEMBER;
     }
 
     /**
