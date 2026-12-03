@@ -9,10 +9,12 @@ import java.util.UUID;
  *
  * @param external    whether they are an External Examiner rather than a Member
  * @param affiliation where an External Examiner comes from, or null if unknown; always null for a Member
+ * @param former      whether they are a Former Member; always false for an Active Member or External Examiner
  */
 public record Examiner(@NotEmpty UUID id,
                        @NotEmpty String firstName,
                        @NotEmpty String lastName,
                        boolean external,
-                       String affiliation) {
+                       String affiliation,
+                       boolean former) {
 }

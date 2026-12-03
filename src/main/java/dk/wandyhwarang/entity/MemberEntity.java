@@ -1,5 +1,6 @@
 package dk.wandyhwarang.entity;
 
+import dk.wandyhwarang.api.MemberStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -33,7 +34,14 @@ public class MemberEntity {
     private EmbeddedAddress address;
     private String phone;
     /**
-     * The email the Member logs in with, or null for a Member without a login.
+     * Whether the Member is Active or Former. The database refuses a Former Member with a login (ADR 0007).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private MemberStatus status = MemberStatus.ACTIVE;
+    /**
+     * The email an Active Member logs in with, or null for one without a login. A Former Member's email, if any, is
+     * only an address to reach them by.
      */
     private String email;
     @Column(name = "date_of_birth")
@@ -62,6 +70,13 @@ public class MemberEntity {
      */
     public boolean hasLogin() {
         return keycloakUserId != null;
+    }
+
+    /**
+     * Whether this Member no longer trains (ADR 0007).
+     */
+    public boolean isFormer() {
+        return status == MemberStatus.FORMER;
     }
 
     /**

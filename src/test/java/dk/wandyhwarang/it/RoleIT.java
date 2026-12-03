@@ -132,13 +132,13 @@ class RoleIT {
     }
 
     @Test
-    void instructorCreatesPlainMemberWithoutSeeingTheRole() {
+    void instructorCreatesPlainMemberAndSeesTheRole() {
         given()
                 .auth().oauth2(TestRealm.INSTRUCTOR_AB.token())
                 .contentType("application/json").body(memberBody(newEmail(), "member"))
                 .post("/api/v1/members")
                 .then().statusCode(201)
-                .body("$", not(hasKey("role")));
+                .body("role", equalTo("member"));
     }
 
     @Test
@@ -222,9 +222,36 @@ class RoleIT {
     }
 
     @Test
-    void instructorDoesNotSeeTheRoleOfAMember() {
+    void instructorSeesTheRoleOfTheMembersOfTheirClubs() throws SQLException {
+        final var instructor = newMember();
+        changeRole(TestRealm.ADMIN.token(), instructor.id(), "instructor", 200);
+        final var token = TestRealm.INSTRUCTOR_AB.token();
+
+        given()
+                .auth().oauth2(token)
+                .get("/api/v1/members/{id}", TestRealm.MEMBER_A.id())
+                .then().statusCode(200)
+                .body("role", equalTo("member"));
+        given()
+                .auth().oauth2(token)
+                .get("/api/v1/members/{id}", instructor.id())
+                .then().statusCode(200)
+                .body("role", equalTo("instructor"));
+    }
+
+    @Test
+    void instructorSeesAMemberWithoutALoginWithoutARole() {
         given()
                 .auth().oauth2(TestRealm.INSTRUCTOR_AB.token())
+                .get("/api/v1/members/{id}", MemberRequests.createWithoutLogin(CLUB_A))
+                .then().statusCode(200)
+                .body("$", not(hasKey("role")));
+    }
+
+    @Test
+    void plainMemberDoesNotSeeTheirOwnRole() {
+        given()
+                .auth().oauth2(TestRealm.MEMBER_A.token())
                 .get("/api/v1/members/{id}", TestRealm.MEMBER_A.id())
                 .then().statusCode(200)
                 .body("$", not(hasKey("role")));

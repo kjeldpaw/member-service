@@ -3,6 +3,7 @@ package dk.wandyhwarang.service;
 import dk.wandyhwarang.api.CreateMemberRequest;
 import dk.wandyhwarang.api.CreateProfileRequest;
 import dk.wandyhwarang.api.Member;
+import dk.wandyhwarang.api.MemberStatus;
 import dk.wandyhwarang.api.Role;
 import dk.wandyhwarang.api.UpdateMemberRequest;
 import dk.wandyhwarang.api.UpdateProfileRequest;
@@ -50,7 +51,7 @@ public class MemberServiceImpl implements MemberService {
     public Uni<Member> findById(UUID id) {
         return memberAccess.findVisible(id)
                 .chain(repository::fetchDetails)
-                .chain(this::mapWithRoleForAdmin);
+                .chain(this::mapWithRole);
     }
 
     @WithSession
@@ -111,16 +112,18 @@ public class MemberServiceImpl implements MemberService {
                                         .onFailure().invoke(e -> log.warnf(e, "Could not remove Keycloak user %s", userId))
                                         .onFailure().recoverWithNull())
                                 .chain(member -> logins.sendSetupEmail(userId).map(member::withSetupEmailSent))))
-                .map(member -> memberAccess.isAdmin() ? member.withRole(request.role()) : member);
+                .map(member -> memberAccess.seesRoles() ? member.withRole(request.role()) : member);
     }
 
     /**
-     * A Member without a login has no Keycloak user, so none is created and no Setup Email is sent. Nor do they have a
-     * Role, so asking for one above {@link Role#MEMBER} is refused. They get a fresh id and no link.
+     * A Member without a login, an Active one without an email or any Former Member, has no Keycloak user, so none is
+     * created and no Setup Email is sent. Nor do they have a Role, so asking for one above {@link Role#MEMBER} is
+     * refused. They get a fresh id and no link. A Former Member keeps their email, if any, as a contact address; one
+     * another Member has fails as an {@link AlreadyExistsException} when stored.
      */
     private Uni<Member> createWithoutLogin(CreateMemberRequest request) {
         if (request.role() != Role.MEMBER) {
-            return Uni.createFrom().failure(new BadRequestException("A Member without an email has no login, so no Role"));
+            return Uni.createFrom().failure(new BadRequestException("A Member without a login has no Role"));
         }
         return transactions.run(() -> memberAccess.requireEditableClubs(request.clubIds())
                 .chain(() -> findClubs(request.clubIds()))
@@ -213,13 +216,44 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
+     * The Member's Role is read from Keycloak first, as only Admins may take away a Role above {@link Role#MEMBER}; a
+     * Keycloak user that is already gone has none. Their Guardian links end, and {@link MemberLogins#makeFormer} takes
+     * away their login, in this transaction.
+     */
+    @WithTransaction
+    @Override
+    public Uni<Member> markFormer(UUID id) {
+        return memberAccess.findForMarkFormer(id)
+                .invoke(member -> MemberStatuses.require(member, MemberStatus.ACTIVE, AlreadyFormerException::new))
+                .call(member -> member.hasLogin()
+                        ? registerService.role(member.getKeycloakUserId().toString())
+                                .invoke(memberAccess::requireMayTakeAwayRole)
+                        : Uni.createFrom().voidItem())
+                .call(repository::endGuardianLinks)
+                .chain(logins::makeFormer)
+                .chain(repository::fetchDetails)
+                .map(mapper::map);
+    }
+
+    /**
      * In a session but no transaction: {@link MemberLogins#give} stores the link in a transaction of its own.
      */
     @WithSession
     @Override
     public Uni<Member> giveLogin(UUID id, String email) {
         return memberAccess.findEditable(id)
-                .chain(member -> logins.give(member, email, this::mapWithRoleForAdmin));
+                .chain(member -> logins.give(member, email, this::mapWithRole));
+    }
+
+    /**
+     * In a session but no transaction: {@link MemberLogins#makeActive} stores the change in a transaction of its own.
+     */
+    @WithSession
+    @Override
+    public Uni<Member> makeActive(UUID id, String email) {
+        return memberAccess.findEditable(id)
+                .invoke(member -> MemberStatuses.require(member, MemberStatus.FORMER, AlreadyActiveException::new))
+                .chain(member -> logins.makeActive(member, email, this::mapWithRole));
     }
 
     /**
@@ -246,12 +280,12 @@ public class MemberServiceImpl implements MemberService {
     }
 
     /**
-     * Maps the Member, with their Role from Keycloak when the current user is an Admin. A Member without a login, or
+     * Maps the Member, with their Role from Keycloak when the current user sees Roles. A Member without a login, or
      * whose Keycloak user is gone, is shown without one.
      */
-    private Uni<Member> mapWithRoleForAdmin(MemberEntity entity) {
+    private Uni<Member> mapWithRole(MemberEntity entity) {
         final var member = mapper.map(entity);
-        if (!memberAccess.isAdmin() || !entity.hasLogin()) {
+        if (!memberAccess.seesRoles() || !entity.hasLogin()) {
             return Uni.createFrom().item(member);
         }
         return registerService.role(entity.getKeycloakUserId().toString())

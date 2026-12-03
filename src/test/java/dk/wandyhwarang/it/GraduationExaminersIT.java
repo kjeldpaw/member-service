@@ -254,7 +254,7 @@ class GraduationExaminersIT {
     }
 
     /**
-     * An Examiner as a Graduation or the Examiner lookup shows them.
+     * An Active Member or External Examiner as a Graduation or the Examiner lookup shows them.
      */
     private static Map<String, Object> examiner(Object id, String firstName, String lastName, boolean external,
                                                 String affiliation) {
@@ -264,6 +264,7 @@ class GraduationExaminersIT {
         examiner.put("lastName", lastName);
         examiner.put("external", external);
         examiner.put("affiliation", affiliation);
+        examiner.put("former", false);
         return examiner;
     }
 

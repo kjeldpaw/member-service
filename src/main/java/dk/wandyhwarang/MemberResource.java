@@ -52,8 +52,10 @@ public class MemberResource {
     }
 
     /**
-     * Updates the Member. A new email changes their login in Keycloak too, which sends an email to verify it. Open to
-     * those who may edit the Member. 409 if the Member has no login, or another Member or Keycloak user has the email.
+     * Updates the Member. A new email changes their login in Keycloak too, which sends an email to verify it. A Former
+     * Member's email is only a contact address: it is set as it is, and no email, or a blank one, clears it. Open to
+     * those who may edit the Member. 409 if an Active Member has no login, or another Member or Keycloak user has the
+     * email.
      */
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -65,7 +67,8 @@ public class MemberResource {
     }
 
     /**
-     * Changes the Member's Role. Only Admins may do this, and not for themselves.
+     * Changes the Member's Role. Only Admins may do this, and not for themselves. 409 if the Member has no login, as no
+     * Former Member has.
      */
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
@@ -104,8 +107,21 @@ public class MemberResource {
     }
 
     /**
+     * Marks an Active Member as Former: ends their Guardian links and deletes their login, which takes their Role with
+     * it, but keeps their email as a contact address. 409 if the Member is already Former.
+     */
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/former")
+    public Uni<Member> markFormer(@PathParam("id") UUID id) {
+        return memberService.markFormer(id);
+    }
+
+    /**
      * Gives a Member without a login their own login with the request's email, and sends them the setup email. Open to
-     * those who may edit the Member. 409 if the Member already has a login or another Member has the email.
+     * those who may edit the Member. 409 if the Member already has a login or is a Former Member, or another Member has
+     * the email.
      */
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
@@ -117,8 +133,35 @@ public class MemberResource {
     }
 
     /**
+     * Makes a Former Member Active again. With an email they are given a login with it and sent the Setup Email, as
+     * when a login is given; without one they are Active without a login, and lose the email they had. Open to those
+     * who may edit the Member. 409 if the Member is already Active, or another Member or Keycloak user has the email.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/active")
+    public Uni<Member> makeActive(@PathParam("id") UUID id, @Valid MakeActiveRequest request) {
+        return memberService.makeActive(id, request == null ? null : request.email());
+    }
+
+    /**
+     * Makes a Former Member Active again without a login, for a request with no body. See
+     * {@link #makeActive(UUID, MakeActiveRequest)}.
+     */
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @RolesAllowed({"admin", "instructor"})
+    @Path("{id}/active")
+    public Uni<Member> makeActiveWithoutBody(@PathParam("id") UUID id) {
+        return memberService.makeActive(id, null);
+    }
+
+    /**
      * Sends the Member's Setup Email again, which after setup works as a password reset. Open to those who may edit the
-     * Member. 409 if the Member has no login, 502 if Keycloak fails, also when the Member's Keycloak user is gone.
+     * Member. 409 if the Member has no login, as no Former Member has, 502 if Keycloak fails, also when the Member's
+     * Keycloak user is gone.
      */
     @POST
     @RolesAllowed({"admin", "instructor"})
@@ -129,7 +172,8 @@ public class MemberResource {
 
     /**
      * Makes the Member with the request's email a Guardian of this Member. Only an Instructor of the Member's Clubs, or
-     * an Admin, may do this. 404 if the Member is outside their Clubs or no Member has the email.
+     * an Admin, may do this. 404 if the Member is outside their Clubs or no Member has the email. 409 if either is a
+     * Former Member.
      */
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
