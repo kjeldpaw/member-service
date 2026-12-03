@@ -21,9 +21,31 @@ A person registered in Wandy Hwa Rang who belongs to one or more Clubs.
 Not the same as the `member` login role, which any person who can log in has.
 A Member may have a login, which is their email. An Admin, or an Instructor
 for the Members of their own Clubs, can change it; the Member then verifies
-the new address. A Member can't change their own. A Member without a login,
-such as a child, has no email and is looked after by their Guardians.
+the new address. A Member can't change their own. An Active Member without a
+login, such as a child, has no email and is looked after by their Guardians.
+A Former Member's email, if any, is only an address to reach them by.
 _Avoid_: User, athlete, username, account, submember
+
+**Active Member**:
+A Member who trains in Wandy Hwa Rang today. A Member is either Active or
+Former. The list of Members shows only Active Members unless you ask for all.
+_Avoid_: Current member
+
+**Former Member**:
+A Member who no longer trains, such as someone who left years ago and whose
+Graduations are still worth keeping. A Former Member keeps their Clubs,
+Belts, Graduations and References, can still be an Examiner, and is never
+Eligible. A Former Member has no login and so no Role, and is neither a
+Guardian nor looked after by one: marking a Member Former takes away their
+login, their Role and their Guardian links. They may keep an email to be
+reached by. An Admin, or an Instructor for the Members of their own Clubs,
+changes it without the address being verified, and no two Members share an
+email. An Admin, or an Instructor for
+the Members of their own Clubs, can add a Former Member, mark an Active
+Member as Former, or make a Former Member Active again and, optionally, give
+them a login. Only an Admin can mark an Instructor or Admin as Former, and
+nobody can mark themselves.
+_Avoid_: Previous member, inactive member, archived member, resigned member
 
 **Guardian**:
 A Member who looks after another Member's record, such as a parent of a
@@ -75,9 +97,11 @@ history.
 _Avoid_: Grading, exam, promotion
 
 **Eligible**:
-A Member is Eligible for their next Belt on a given date when, by one
-calendar month after that date, they will have held their current Belt for
-at least its minimum time.
+An Active Member is Eligible for their next Belt on a given date when, by
+one calendar month after that date, they will have held their current Belt
+for at least its minimum time. Time spent as a Former Member counts, so a
+Member who returns after a break may be Eligible at once. A Former Member is
+never Eligible.
 _Avoid_: Qualified, ready, candidate
 
 **Examiner**:
