@@ -1,6 +1,13 @@
 {{- if hasKey .Values.config "QUARKUS_HTTP_CORS_ORIGINS" }}
 {{- fail "set cors.allowedOrigin instead of config.QUARKUS_HTTP_CORS_ORIGINS: the chart renders QUARKUS_HTTP_CORS_ORIGINS from cors.allowedOrigin" }}
 {{- end }}
+{{- range $key := list "MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID" "MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI" }}
+{{- if hasKey $.Values.config $key }}
+{{- fail (printf "set setupEmail instead of config.%s: the chart renders %s from setupEmail" $key $key) }}
+{{- end }}
+{{- end }}
+{{- $setupEmailClientId := required "setupEmail.clientId is required" .Values.setupEmail.clientId }}
+{{- $setupEmailRedirectUri := required "setupEmail.redirectUri is required" .Values.setupEmail.redirectUri }}
 {{- $origin := required "cors.allowedOrigin is required" .Values.cors.allowedOrigin }}
 {{- /* Quarkus reads quarkus.http.cors.origins as a comma-separated list of origins or /regexes/, so
      anything but one plain origin would allow more than the frontend. */}}
@@ -18,3 +25,5 @@ data:
   {{ $key }}: {{ $value | quote }}
   {{- end }}
   QUARKUS_HTTP_CORS_ORIGINS: {{ $origin | quote }}
+  MEMBER_SERVICE_SETUP_EMAIL_CLIENT_ID: {{ $setupEmailClientId | quote }}
+  MEMBER_SERVICE_SETUP_EMAIL_REDIRECT_URI: {{ $setupEmailRedirectUri | quote }}
