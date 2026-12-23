@@ -1,0 +1,44 @@
+name: PR checks
+
+# The automated checks a PR must pass before it merges; the ruleset on main requires the "test" job.
+# Same steps as the test jobs in build-image.yml, without building or pushing an image.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Test release tooling
+        # Helm is preinstalled on GitHub's Ubuntu runners; the chart-*.test.sh scripts need it.
+        run: |
+          ./scripts/release-version.test.sh
+          ./scripts/gradle-version.test.sh
+          ./scripts/chart-image.test.sh
+          ./scripts/chart-cluster-defaults.test.sh
+          ./scripts/chart-ingress.test.sh
+
+      - name: Run unit tests
+        run: ./gradlew test
