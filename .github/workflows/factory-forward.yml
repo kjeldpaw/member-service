@@ -1,0 +1,49 @@
+# Forwards PR events to the central factory repository, where every run executes.
+# Copy unchanged into each product repository.
+#
+# Needs, on this repository (personal accounts have no shared secrets):
+#   vars.FACTORY_REPOSITORY          name of the central factory repository
+#   vars.DISPATCHER_APP_CLIENT_ID    client ID of the dispatcher App
+#   secrets.DISPATCHER_APP_PRIVATE_KEY
+
+name: factory-forward
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, labeled]
+
+permissions: {}
+
+jobs:
+  review:
+    # Cheap filters here; the central run checks everything again with fresh data.
+    # Fork PRs get no secrets and are out of scope; bot PRs are skipped.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.type != 'Bot'
+      && !github.event.pull_request.draft
+      && (github.event.action != 'labeled' || github.event.label.name == 'factory:re-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mint a dispatcher token for the factory repository
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.DISPATCHER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCHER_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.FACTORY_REPOSITORY }}
+
+      - name: Dispatch to the factory
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          FACTORY: ${{ github.repository_owner }}/${{ vars.FACTORY_REPOSITORY }}
+          REASON: ${{ github.event.action == 'labeled' && 're-review' || github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg name "${GITHUB_REPOSITORY#*/}" \
+                --argjson pr "$PR" --arg reason "$REASON" \
+            '{event_type: "factory-review",
+              client_payload: {repo: $repo, repo_name: $name, pr: $pr, reason: $reason}}' \
+          | gh api --method POST "repos/$FACTORY/dispatches" --input -
