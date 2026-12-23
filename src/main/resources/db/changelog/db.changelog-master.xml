@@ -547,4 +547,61 @@
             CHECK (status &lt;&gt; 'FORMER' OR keycloak_user_id IS NULL)</sql>
     </changeSet>
 
+    <!-- The wait from n. Dan to the next one is n + 1 years, counted in days, and each Poom waits as long as the Dan with
+         the same number. The seeded wait times were a year short. -->
+    <changeSet id="1.12.0-dan-and-poom-wait-times" author="kjeldpaw">
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="730"/>
+            <where>id = 'aae0ca9f-4674-460b-9b63-4850bf018dcb'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1096"/>
+            <where>id = '3f5c8106-a51c-4d24-bd99-a651758b5f9a'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1460"/>
+            <where>id = '4a5a38a8-b293-45be-af5d-7653d8318d33'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1825"/>
+            <where>id = 'd2186411-ec88-48ca-8976-c3bf46407885'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="2190"/>
+            <where>id = '80f5f607-142c-488c-8e20-67ad8a6dd234'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="2555"/>
+            <where>id = 'fff9b69f-f517-41a6-8441-f03db8e1bca6'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="2920"/>
+            <where>id = '70a81b3a-7a17-41da-a190-ec6f11bafc4e'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="3285"/>
+            <where>id = '27c654b4-d47d-4e17-b280-14db44f80cf0'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="3650"/>
+            <where>id = 'f77a40bb-65c9-4081-88c0-6ed67301f774'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="730"/>
+            <where>id = '8b0e5c52-6f3a-4f0e-9a51-5c7e2b1d0f01'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1096"/>
+            <where>id = '8b0e5c52-6f3a-4f0e-9a51-5c7e2b1d0f02'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1460"/>
+            <where>id = '8b0e5c52-6f3a-4f0e-9a51-5c7e2b1d0f03'</where>
+        </update>
+        <update tableName="belts">
+            <column name="wait_time" valueNumeric="1825"/>
+            <where>id = '8b0e5c52-6f3a-4f0e-9a51-5c7e2b1d0f04'</where>
+        </update>
+    </changeSet>
+
 </databaseChangeLog>

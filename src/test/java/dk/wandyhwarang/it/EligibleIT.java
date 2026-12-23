@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -65,11 +66,29 @@ class EligibleIT {
         final var kup = beltId("Red Belt with three black snippets (1. KUP)");
         final var poom = beltId("Black and red Belt (3. POOM)");
         final var member = TestDatabase.insertNewMember(dataSource, "Hana", "Wait", Set.of(CLUB_A));
-        // The waits show in eligibleSince: 1. Kup 365 days, 3. Poom 1096 days
+        // The waits show in eligibleSince: 1. Kup 365 days, 3. Poom 1460 days
         graduate(member, kup, "2029-01-01");
         assertEquals("2030-01-01", eligible(TestRealm.ADMIN, GRADUATION_DAY).getString(path(member, "eligibleSince")));
         graduate(member, poom, "2026-01-01");
-        assertEquals("2029-01-01", eligible(TestRealm.ADMIN, GRADUATION_DAY).getString(path(member, "eligibleSince")));
+        assertEquals("2029-12-31", eligible(TestRealm.ADMIN, GRADUATION_DAY).getString(path(member, "eligibleSince")));
+    }
+
+    @Test
+    void seededDanAndPoomWaitAYearLongerThanTheirNumber() {
+        final var belts = given()
+                .auth().oauth2(TestRealm.MEMBER_A.token())
+                .get("/api/v1/belts")
+                .then().statusCode(200)
+                .extract().jsonPath();
+        // 2 to 10 years, in days
+        final var days = List.of(730, 1096, 1460, 1825, 2190, 2555, 2920, 3285, 3650);
+
+        for (int dan = 1; dan <= 9; dan++) {
+            assertEquals(Duration.ofDays(days.get(dan - 1)), waitOf(belts, "Black Belt (" + dan + ". DAN)"));
+        }
+        for (int poom = 1; poom <= 4; poom++) {
+            assertEquals(Duration.ofDays(days.get(poom - 1)), waitOf(belts, "Black and red Belt (" + poom + ". POOM)"));
+        }
     }
 
     @Test
@@ -85,7 +104,7 @@ class EligibleIT {
         assertEquals("Hana", entry.get("firstName"));
         assertEquals("Kim", entry.get("lastName"));
         assertEquals("2025-03-01", entry.get("graduationDate"));
-        assertEquals("2026-03-01", entry.get("eligibleSince"));
+        assertEquals("2027-03-01", entry.get("eligibleSince"));
         assertEquals("Black Belt (2. DAN)", ((Map<?, ?>) entry.get("nextBelt")).get("name"));
         assertEquals("Test Club C", ((Map<?, ?>) ((List<?>) entry.get("clubs")).getFirst()).get("name"));
     }
@@ -93,11 +112,11 @@ class EligibleIT {
     @Test
     void aWaitEndingUpToOneCalendarMonthAfterTheDateCounts() throws SQLException {
         final var dan = beltId("Black Belt (1. DAN)");
-        // 1. Dan waits 365 days: these waits end 2030-07-15, one month after the date, and 2030-07-16
+        // 1. Dan waits 730 days: these waits end 2030-07-15, one month after the date, and 2030-07-16
         final var lastDay = TestDatabase.insertNewMember(dataSource, "Hana", "Last", Set.of(CLUB_A));
         final var oneDayLate = TestDatabase.insertNewMember(dataSource, "Hana", "Late", Set.of(CLUB_A));
-        graduate(lastDay, dan, "2029-07-15");
-        graduate(oneDayLate, dan, "2029-07-16");
+        graduate(lastDay, dan, "2028-07-15");
+        graduate(oneDayLate, dan, "2028-07-16");
 
         given()
                 .auth().oauth2(TestRealm.ADMIN.token())
@@ -175,6 +194,14 @@ class EligibleIT {
         final Integer rank = belts.get(String.format("find { it.name == '%s' }.rank", name));
         assertNotNull(rank, () -> "No Belt named " + name);
         return rank;
+    }
+
+    private static Duration waitOf(JsonPath belts, String name) {
+        final Object wait = belts.get(String.format("find { it.name == '%s' }.waitTime", name));
+        assertNotNull(wait, () -> "No Belt named " + name);
+        return wait instanceof Number seconds
+                ? Duration.ofSeconds(seconds.longValue())
+                : Duration.parse(wait.toString());
     }
 
     private static UUID beltId(String name) {
