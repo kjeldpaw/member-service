@@ -1,28 +1,53 @@
-# Forwards PR events to the central factory repository, where every run executes.
+# Forwards ticket and PR events to the central factory repository, where every run executes.
 # Copy unchanged into each product repository.
+#
+# Forwards, as repository_dispatch event types (everything else is dropped here):
+#   factory-review          a PR opened, marked ready, or labelled factory:re-review
+#                           payload {repo, repo_name, pr, reason}, reason opened|ready_for_review|re-review
+#   factory-explore         a human labelling a ticket factory:explore
+#   factory-implement       a human labelling a ticket factory:implement
+#   factory-implement-spec  a human labelling a spec factory:implement-spec
+#                           payload {repo, repo_name, ticket}
+#   factory-pr-closed       a PR from a factory/* branch closed, merged or not
+#                           payload {repo, repo_name, pr, merged}
 #
 # Needs, on this repository (personal accounts have no shared secrets):
 #   vars.FACTORY_REPOSITORY          name of the central factory repository
 #   vars.DISPATCHER_APP_CLIENT_ID    client ID of the dispatcher App
 #   secrets.DISPATCHER_APP_PRIVATE_KEY
+# Optional:
+#   vars.FACTORY_ALLOWED_BOTS        comma-separated bot logins whose PRs are reviewed, e.g. renovate[bot]
+#                                    (the factory's own FACTORY_ALLOWED_BOTS must name them too)
 
 name: factory-forward
 
 on:
   pull_request:
-    types: [opened, ready_for_review, labeled]
+    types: [opened, ready_for_review, labeled, closed]
+  issues:
+    types: [labeled]
 
 permissions: {}
 
 jobs:
   forward:
     # Cheap filters here; the central run checks everything again with fresh data.
-    # Fork PRs get no secrets and are out of scope; bot PRs are skipped.
+    # Fork PRs get no secrets and are out of scope; bot PRs are reviewed only if allowed.
+    # Trigger labels count only when a human adds them. factory/* PRs are the factory App's own,
+    # so their closing is forwarded whoever authored them.
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository
-      && github.event.pull_request.user.type != 'Bot'
-      && !github.event.pull_request.draft
-      && (github.event.action != 'labeled' || github.event.label.name == 'factory:re-review')
+      (github.event_name == 'issues'
+       && contains(fromJSON('["factory:explore","factory:implement","factory:implement-spec"]'), github.event.label.name)
+       && github.event.sender.type != 'Bot')
+      || (github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && ((github.event.action == 'closed'
+               && startsWith(github.event.pull_request.head.ref, 'factory/'))
+              || (github.event.action != 'closed'
+                  && (github.event.pull_request.user.type != 'Bot'
+                      || contains(format(',{0},', vars.FACTORY_ALLOWED_BOTS), format(',{0},', github.event.pull_request.user.login)))
+                  && !github.event.pull_request.draft
+                  && (github.event.action != 'labeled' || github.event.label.name == 'factory:re-review'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -40,11 +65,27 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           FACTORY: ${{ github.repository_owner }}/${{ vars.FACTORY_REPOSITORY }}
-          REASON: ${{ github.event.action == 'labeled' && 're-review' || github.event.action }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          TICKET: ${{ github.event.issue.number }}
           PR: ${{ github.event.pull_request.number }}
+          MERGED: ${{ github.event.pull_request.merged }}
         run: |
-          jq -n --arg repo "$GITHUB_REPOSITORY" --arg name "${GITHUB_REPOSITORY#*/}" \
-                --argjson pr "$PR" --arg reason "$REASON" \
-            '{event_type: "factory-review",
-              client_payload: {repo: $repo, repo_name: $name, pr: $pr, reason: $reason}}' \
+          case "$GITHUB_EVENT_NAME/$ACTION" in
+            issues/labeled)            # factory:explore -> factory-explore, and so on
+              type="${LABEL/:/-}"
+              payload=$(jq -n --argjson ticket "$TICKET" '{ticket: $ticket}') ;;
+            pull_request/closed)
+              type=factory-pr-closed
+              payload=$(jq -n --argjson pr "$PR" --argjson merged "$MERGED" '{pr: $pr, merged: $merged}') ;;
+            pull_request/labeled)
+              type=factory-review
+              payload=$(jq -n --argjson pr "$PR" '{pr: $pr, reason: "re-review"}') ;;
+            pull_request/*)
+              type=factory-review
+              payload=$(jq -n --argjson pr "$PR" --arg reason "$ACTION" '{pr: $pr, reason: $reason}') ;;
+          esac
+          jq -n --arg type "$type" --arg repo "$GITHUB_REPOSITORY" --arg name "${GITHUB_REPOSITORY#*/}" \
+                --argjson payload "$payload" \
+            '{event_type: $type, client_payload: ({repo: $repo, repo_name: $name} + $payload)}' \
           | gh api --method POST "repos/$FACTORY/dispatches" --input -
