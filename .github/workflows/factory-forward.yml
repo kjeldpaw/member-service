@@ -34,6 +34,7 @@ jobs:
           private-key: ${{ secrets.DISPATCHER_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.FACTORY_REPOSITORY }}
+          permission-contents: write
 
       - name: Dispatch to the factory
         env:

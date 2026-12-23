@@ -1,7 +1,7 @@
 name: PR checks
 
 # The automated checks a PR must pass before it merges; the ruleset on main requires the "test" job.
-# Same steps as the test jobs in build-image.yml, without building or pushing an image.
+# Same tests as build-image.yml (release tooling, unit and integration tests), without building or pushing an image.
 on:
   pull_request:
 
@@ -42,3 +42,6 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew test
+
+      - name: Run integration tests (Testcontainers)
+        run: ./gradlew integrationTest
