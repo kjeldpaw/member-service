@@ -15,7 +15,7 @@ on:
 permissions: {}
 
 jobs:
-  review:
+  forward:
     # Cheap filters here; the central run checks everything again with fresh data.
     # Fork PRs get no secrets and are out of scope; bot PRs are skipped.
     if: >-
